@@ -21,8 +21,11 @@ const DOMAIN = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z
 const PATH = /^(\/[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*)*\/?$/;
 const HANDOFF = '/_passa/session';
 // Passa's copy of HTMX (M7 R173), the same file for every site whatever its
-// rules, stored outside every site. render's HTMX names the same path.
-const HTMX = '/_passa/htmx-4.0.0.min.js';
+// rules, stored outside every site. render's HTMX names the same path, and
+// infra uploads this version. Pages rendered before an upgrade name an older
+// one, which deploys keep (prune: false), so any version's path is served.
+const HTMX = '/_passa/htmx-4.0.1.min.js';
+const HTMX_ANY = /^\/_passa\/htmx-\d+\.\d+\.\d+\.min\.js$/;
 // Set on every request served from storage, as response.js reads it.
 const TIER = 'x-passa-tier';
 // The version served, which the viewer-response function shows on public
@@ -216,8 +219,8 @@ async function handle(event, options) {
     return respond(302, 'Found', { location: to }, { cookies: cookies });
   }
 
-  if (path === HTMX) {
-    request.uri = HTMX;
+  if (path === HTMX || HTMX_ANY.test(path)) {
+    request.uri = path;
     request.querystring = {};
     request.cookies = {};
     request.headers[TIER] = { value: 'public' };

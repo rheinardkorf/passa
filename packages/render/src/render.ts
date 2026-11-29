@@ -14,7 +14,7 @@ Mustache.escape = (value: unknown) => escapeHtml(String(value));
 export const MERMAID = 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';
 // HTMX, for pages that embed fragments (M7 R173): Passa's own pinned copy,
 // served at this path on every site. The CLI's htmx.org dependency must match.
-export const HTMX_VERSION = '4.0.0';
+export const HTMX_VERSION = '4.0.1';
 export const HTMX = `/_passa/htmx-${HTMX_VERSION}.min.js`;
 
 export type Source = { path: string; content: string };

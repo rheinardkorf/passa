@@ -68,7 +68,7 @@ describe('embeds (M7 R171–R173)', () => {
 
   it('loads Passa\'s HTMX only on pages with an embed', () => {
     const r = build([site, cards, about, home('src: [[family/cards]]')]);
-    expect(HTMX).toBe('/_passa/htmx-4.0.0.min.js');
+    expect(HTMX).toBe('/_passa/htmx-4.0.1.min.js');
     expect(r.html('index.html')).toContain(`<script src="${HTMX}"></script>`);
     expect(r.html('about/index.html')).not.toContain('htmx');
   });
