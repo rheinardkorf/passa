@@ -27,6 +27,8 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | [M8: Forms](iterations/m8-forms.md) | Spec approved: the first site API |
 | [M9: Self-hosted](iterations/m9-self-hosted.md) | Draft from an earlier roadmap, to be revised for M3–M8 before work starts |
 | MFA: two-step sign-in | Draft, parked, not yet in the repo: a second factor for publishers and admins |
+| [Not-found pages](iterations/not-found-pages.md) | Draft: a site's own 404 page, through one miss handler that AWS, self-hosted and `passa serve` all call |
+| [Redirects](iterations/redirects.md) | Draft, after not-found pages: old paths to new ones, from front matter and `_site.yml`, on misses only |
 
 ## Later
 
