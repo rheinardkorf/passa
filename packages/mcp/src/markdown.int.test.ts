@@ -175,10 +175,13 @@ describe('access (M3 R82, R88, R89)', () => {
     expect((await call('update', { site_id: r.site_id, ...draft, confirm_public: true })).isError).toBe(false);
   });
 
-  it('publishes forms\' definitions with the version, refuses bad forms, and ignores a forms file sent with the site (M8 R182, R183)', async () => {
+  it('publishes forms\' definitions with the version, refuses bad forms, and refuses a forms file sent with the site (M8 R182, R183)', async () => {
     const form = '```form\nid: lunch\nmode: edit\nfields:\n  - { name: guests, type: number, max: 6 }\n```\n';
-    const r = (await call('publish', { title: 'Forms', files: [...filesOf({ 'index.md': `# Lunch\n\n${form}` }), { path: '_passa/forms.json', content: '{"forms":[]}' }] })).json();
-    expect(r.skipped).toEqual(['_passa/forms.json']);
+    const files = filesOf({ 'index.md': `# Lunch\n\n${form}` });
+    const sent = await call('publish', { title: 'Forms', files: [...files, { path: '_passa/forms.json', content: '{"forms":[]}' }] });
+    expect(sent.isError).toBe(true);
+    expect(sent.text).toContain('"_passa/forms.json": /_passa/ is reserved');
+    const r = (await call('publish', { title: 'Forms', files })).json();
     const stored = JSON.parse(await read(r.site_id, r.current_version, '_passa/forms.json') ?? '{}') as { forms: { id: string; page: string; fields: unknown[] }[] };
     expect(stored.forms).toMatchObject([{ id: 'lunch', mode: 'edit', page: '/', fields: [{ name: 'guests', type: 'number', max: 6, step: 1 }] }]);
     expect(await read(r.site_id, r.current_version, 'index.html')).toContain('hx-get="/_passa/api/forms/lunch"');
