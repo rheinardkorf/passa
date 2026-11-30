@@ -60,8 +60,8 @@ With a Passa deployment:
 <site> is a site ID or name; a folder linked to a site (by publish or pull) works too.
 Deployment commands take --server <server> and --json (the server's reply, for scripts).
 The server is: --server if given, else a linked folder's, else $PASSA_SERVER, else the current one.
-Anything that would make something public asks first (--confirm-public to skip in scripts);
-removing files and deleting ask too (--yes).
+Anything that would make something public asks first: only --confirm-public answers for you.
+Removing files, sharing, adding members and deleting ask too (--yes).
 
 Admin, with the deployment's AWS credentials (AWS_PROFILE, aws sso login), never through MCP:
   passa admin domain add <domain> <site> --fill-tenant|--new-tenant [--primary]
@@ -361,7 +361,6 @@ async function pullCommand(args: string[]) {
 }
 
 // Asks on the terminal; without one, a question can't be answered, so the
-// command stops (scripts pass --yes or --confirm-public).
 // Asks the person to choose one of a few things, by number or name; nothing
 // without a terminal (the AWS SDK's usual credentials are used then).
 async function pickInTerminal(question: string, choices: string[]): Promise<string | undefined> {
@@ -379,7 +378,8 @@ async function pickInTerminal(question: string, choices: string[]): Promise<stri
 }
 
 // skip: the options that answer yes in scripts.
-const askTerminal = (yes: boolean, skip = '--yes (or --confirm-public)'): Ask => async (question) => {
+// Without a terminal, a question can't be answered, so the command stops.
+const askTerminal = (yes: boolean, skip: string): Ask => async (question) => {
   if (yes) return true;
   if (!process.stdin.isTTY) throw new Error(`${question}\nNo terminal to answer on: pass ${skip} to go ahead.`);
   const { createInterface } = await import('node:readline/promises');
@@ -412,7 +412,7 @@ async function publishCommand(args: string[]) {
   if (!positionals[0] || !values.title) throw new Error('passa publish <folder> --title <title>');
   const server = chooseServer(values.server, readCredentials());
   // A site whose _site.yml declares access can be public from its first publish (M6), so this asks too.
-  const r = await publishFolder(server, positionals[0], values.title, { ask: askTerminal(false), confirmPublic: values['confirm-public'] === true });
+  const r = await publishFolder(server, positionals[0], values.title, { ask: askTerminal(false, '--confirm-public'), confirmPublic: values['confirm-public'] === true });
   if (values.json) return printJson(r), 0;
   out(`Published ${r.site_id}, ${String(r.access ?? 'private')}: ${r.url}`);
   notes(r);
@@ -426,7 +426,7 @@ async function syncCommand(args: string[]) {
   } });
   const target = await targetOf(positionals[0] ?? '.', values.server);
   const r = await syncFolder(target, {
-    ask: askTerminal(values.yes === true), base: values.base === true, cards: values['no-cards'] !== true, confirmPublic: values['confirm-public'] === true,
+    ask: askTerminal(values.yes === true, '--yes'), askPublic: askTerminal(false, '--confirm-public'), base: values.base === true, cards: values['no-cards'] !== true, confirmPublic: values['confirm-public'] === true,
   });
   if (values.json) return printJson(r), 0;
   if (r.up_to_date) return out(`${r.url} is up to date.`), 0;
@@ -469,7 +469,7 @@ async function accessCommand(args: string[]) {
     if (site.note) out(`  ${site.note}`);
     return 0;
   }
-  const r = await setAccess(target, rules, { ask: askTerminal(false), confirmPublic: values['confirm-public'] === true });
+  const r = await setAccess(target, rules, { ask: askTerminal(false, '--confirm-public'), confirmPublic: values['confirm-public'] === true });
   if (values.json) return printJson(r), 0;
   out(`${String(r.url)} is now ${String(r.access)}.`);
   const made = (key: string) => (Array.isArray(r[key]) ? (r[key] as string[]) : []);
@@ -600,7 +600,7 @@ async function nameCommand(args: string[]) {
 async function rollbackCommand(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { ...DEPLOY_OPTIONS, 'confirm-public': { type: 'boolean' } } });
   const target = await targetOf(positionals[0], values.server);
-  const r = await rollback(target, positionals[1], { ask: askTerminal(false), confirmPublic: values['confirm-public'] === true });
+  const r = await rollback(target, positionals[1], { ask: askTerminal(false, '--confirm-public'), confirmPublic: values['confirm-public'] === true });
   if (values.json) return printJson(r), 0;
   out(`Restored ${r.restored}${r.current_version === r.restored ? '' : ` as version ${r.current_version}`}: ${r.url}`);
   notes(r);

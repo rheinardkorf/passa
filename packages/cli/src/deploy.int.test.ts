@@ -216,6 +216,12 @@ describe('changing sites (R106–R110)', () => {
     expect(published.site_id).toBe(target.siteId);
     // A public site says which version it serves, so sync can wait for it.
     expect(await waitUntilServed(synced.url, synced.current_version, { waitMs: 50 })).toBe('live');
+
+    // A yes to sync's other questions (--yes) never answers "make it public?".
+    writeFileSync(join(folder, 'diary.md'), '---\naccess: private\n---\nDear diary');
+    const notPublic = answering(false);
+    await expect(syncFolder(target, { dir, ask: answering(true).ask, askPublic: notPublic.ask })).rejects.toThrow('Nothing was changed.');
+    expect(notPublic.asked[0]).toContain('diary.md says access: private');
   });
 
   it('has nothing to wait for on a private site, which doesn\'t say its version', async () => {

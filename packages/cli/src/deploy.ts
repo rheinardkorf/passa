@@ -13,6 +13,9 @@ import { readLink, siteDetails, type Target, writeLink } from './sites.ts';
 // Asks the person a question; true to go ahead. Commands pass one that reads
 // the terminal, tests one that answers.
 export type Ask = (question: string) => Promise<boolean>;
+// askPublic answers only "make it public?", so a yes to another question (such
+// as sync's removing files) never makes anything public; without it, ask does.
+type Confirming = { ask: Ask; askPublic?: Ask; confirmPublic?: boolean };
 
 export type { Rule } from '@passa/render';
 type FileToSend = { path: string; content: Uint8Array };
@@ -75,7 +78,7 @@ async function afterScans<T>(call: () => Promise<T>, options: { waitMs?: number 
 }
 
 // R106: a new private site from a folder, which is then linked to it.
-export async function publishFolder(server: string, folder: string, title: string, options: CallOptions & { ask: Ask; confirmPublic?: boolean }): Promise<Published> {
+export async function publishFolder(server: string, folder: string, title: string, options: CallOptions & Confirming): Promise<Published> {
   const dir = resolve(folder);
   if (readLink(dir)) throw new Error(`${dir} is already linked to a site; use passa sync to update it.`);
   const { files } = await folderToSend(dir, undefined); // new sites are private, so no cards
@@ -91,7 +94,7 @@ export async function publishFolder(server: string, folder: string, title: strin
 export type Synced = Published & { up_to_date?: boolean; cards_drawn_locally?: number; removed?: number };
 
 // R107, R108: makes the linked site exactly the folder.
-export async function syncFolder(target: Target, options: CallOptions & { ask: Ask; base?: boolean; cards?: boolean; confirmPublic?: boolean }): Promise<Synced> {
+export async function syncFolder(target: Target, options: CallOptions & Confirming & { base?: boolean; cards?: boolean }): Promise<Synced> {
   const folder = target.folder;
   if (!folder || !target.link) throw new Error('passa sync works on a folder linked to a site (by passa publish or passa pull).');
   const site = await siteDetails(target, options);
@@ -119,19 +122,19 @@ export async function syncFolder(target: Target, options: CallOptions & { ask: A
 }
 
 // Runs a change; if the server needs confirm_public, shows why, asks, and runs it again.
-async function withConfirm<T>(go: (confirmPublic: boolean) => Promise<T>, options: { ask: Ask; confirmPublic?: boolean }): Promise<T> {
+async function withConfirm<T>(go: (confirmPublic: boolean) => Promise<T>, options: Confirming): Promise<T> {
   if (options.confirmPublic) return go(true);
   try {
     return await go(false);
   } catch (err) {
     if (!needsConfirm(err)) throw err;
-    if (!(await options.ask(`${(err as Error).message}\nMake it public?`))) throw new Error('Nothing was changed.', { cause: err });
+    if (!(await (options.askPublic ?? options.ask)(`${(err as Error).message}\nMake it public?`))) throw new Error('Nothing was changed.', { cause: err });
     return go(true);
   }
 }
 
 // R109: replaces a site's rules, asking before anything goes public.
-export function setAccess(target: Target, rules: Rule[], options: CallOptions & { ask: Ask; confirmPublic?: boolean }) {
+export function setAccess(target: Target, rules: Rule[], options: CallOptions & Confirming) {
   return withConfirm((confirmPublic) => callTool<Record<string, unknown>>(target.server, 'set_access', { site_id: target.siteId, rules, confirm_public: confirmPublic }, options), options);
 }
 
@@ -154,7 +157,7 @@ export async function waitUntilServed(url: string, version: string, options: { t
 }
 
 // R110: the given version, or the one before the current one.
-export async function rollback(target: Target, version: string | undefined, options: CallOptions & { ask: Ask; confirmPublic?: boolean }) {
+export async function rollback(target: Target, version: string | undefined, options: CallOptions & Confirming) {
   let to = version;
   if (!to) {
     const site = await siteDetails(target, options);

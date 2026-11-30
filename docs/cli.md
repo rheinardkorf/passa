@@ -77,7 +77,7 @@ There's no default server: you always name the deployment you sign in to.
 
 `sync` only uploads files that changed, and draws the social cards for the site's public pages first, so Passa needn't. `--base` refuses the sync if the site has changed since the folder was last synced or pulled; `--no-cards` skips drawing cards.
 
-Anything that would make something public asks first, as do sharing, removing files and deleting. In scripts, `--confirm-public` and `--yes` answer for you. `--json` prints the server's reply as it is.
+Anything that would make something public asks first, as do sharing, removing files and deleting. In scripts, `--confirm-public` answers for anything that would make something public, and nothing else does; `--yes` answers the others. `--json` prints the server's reply as it is.
 
 ## More than one deployment
 
