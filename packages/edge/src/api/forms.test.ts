@@ -125,7 +125,9 @@ describe('who may answer (R188)', () => {
       send(req('lunch', { headers: { 'hx-request': undefined } })),
       send(req('lunch', { headers: { 'sec-fetch-site': 'same-site' } })), // a sibling site
       send(req('lunch', { body: { attending: 'yes' }, headers: { origin: 'https://evil.example.com' } })),
-      send(req('lunch', { body: { attending: 'yes' }, headers: { origin: undefined } })),
+      send(req('lunch', { body: { attending: 'yes' }, headers: { origin: undefined, 'sec-fetch-site': undefined } })),
+      send(req('lunch', { body: { attending: 'yes' }, headers: { origin: 'null', 'sec-fetch-site': undefined } })),
+      send(req('lunch', { body: { attending: 'yes' }, headers: { origin: 'null', 'sec-fetch-site': 'cross-site' } })),
       send(req('lunch', { method: 'PUT' })),
       send(req('lunch', { host: 'unknown-site-b2c3d4.example.com' })),
       send({ ...req('lunch'), path: '/_passa/api/forms/../lunch' }),
@@ -156,6 +158,14 @@ describe('who may answer (R188)', () => {
 });
 
 describe('answering (R185, R186, R189)', () => {
+  it('takes a POST from the site\'s own page whatever Origin the browser sends with it', async () => {
+    // Chrome: the site's origin. Firefox, under the sites' no-referrer policy: null.
+    // Browsers without fetch metadata: the origin, and no Sec-Fetch-Site.
+    for (const headers of [{ origin: ORIGIN }, { origin: 'null' }, { origin: undefined }, { origin: ORIGIN, 'sec-fetch-site': undefined }]) {
+      expect((await send(req('book', { body: { words: 'hi' }, headers }))).status, JSON.stringify(headers)).toBe(200);
+    }
+  });
+
   it('stores the answers with the cookie\'s email, never the request\'s, and thanks', async () => {
     const r = await send(req('lunch', { body: { attending: 'yes', guests: '2', note: ' Vegetarian ' } }));
     expect(r).toEqual({ status: 200, headers: { 'cache-control': 'no-store', 'content-type': 'text/html; charset=utf-8' }, body: '<div class="w-form-thanks"><p>See you there.</p>\n</div>' });

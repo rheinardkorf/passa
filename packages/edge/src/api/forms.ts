@@ -60,13 +60,18 @@ export async function answer(req: ApiRequest, deps: ApiDeps): Promise<ApiRespons
   const host = req.host.toLowerCase();
   const origin = `${deps.options.scheme ?? 'https'}://${host}`;
   // R188: HTMX's header, which no other origin can send without a preflight
-  // the API never allows, and the site's own origin. Browsers send Origin on
-  // every POST, and on GET only across origins; fetch metadata says the same.
+  // the API never allows, and the request from the site's own pages. Fetch
+  // metadata says so where browsers send it; a sibling site's page is
+  // same-site, never same-origin. A POST also needs the site's Origin, or,
+  // with fetch metadata, none or null: the sites' no-referrer policy makes
+  // Firefox send Origin: null on same-origin POSTs.
   if (req.headers['hx-request'] !== 'true') return quiet();
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (fetchSite !== undefined && fetchSite !== 'same-origin') return quiet();
   const sentOrigin = req.headers.origin;
-  if (sentOrigin !== undefined ? sentOrigin !== origin : req.method === 'POST') return quiet();
-  const site = req.headers['sec-fetch-site'];
-  if (site !== undefined && site !== 'same-origin') return quiet();
+  const opaque = sentOrigin === undefined || sentOrigin === 'null';
+  if (!opaque && sentOrigin !== origin) return quiet();
+  if (req.method === 'POST' && opaque && fetchSite !== 'same-origin') return quiet();
 
   const at = await deps.edge.siteAt(host, deps.options);
   if (!at) return quiet();
