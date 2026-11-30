@@ -46,6 +46,11 @@ describe('data stack', () => {
 
   it('expires events with a TTL', () => {
     synth('prod').hasResourceProperties('AWS::DynamoDB::GlobalTable', { TableName: 'passa-prod-events', TimeToLiveSpecification: { AttributeName: 'ttl', Enabled: true } });
+    // Site data (M8): a table of its own, kept and recoverable like Passa's.
+    synth('prod').hasResourceProperties('AWS::DynamoDB::GlobalTable', {
+      TableName: 'passa-prod-site-data', TimeToLiveSpecification: { AttributeName: 'ttl', Enabled: true },
+      Replicas: [Match.objectLike({ PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true } })],
+    });
   });
 
   it('signs access tokens with a P-256 key in KMS', () => {

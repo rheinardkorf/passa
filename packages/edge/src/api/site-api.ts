@@ -27,7 +27,9 @@ export function siteApi(input: { edge: EdgeReader; s3: S3Client; bucket: string;
       found = input.s3.send(new GetObjectCommand({ Bucket: input.bucket, Key: `${key}/${FORMS_FILE}` }))
         .then(async ({ Body }) => (JSON.parse((await Body?.transformToString()) ?? '{}') as { forms?: FormDefinition[] }).forms ?? [])
         .catch((err: unknown) => {
-          if ((err as { name?: string }).name === 'NoSuchKey') return [];
+          // Without ListBucket, S3 says AccessDenied for a missing file too.
+          const name = (err as { name?: string }).name;
+          if (name === 'NoSuchKey' || name === 'AccessDenied') return [];
           cache.delete(key); // a failed read isn't remembered
           throw err;
         });

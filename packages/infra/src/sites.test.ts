@@ -19,7 +19,7 @@ describe('sites stack', () => {
           AllowedMethods: ['GET', 'HEAD'],
           FunctionAssociations: [Match.objectLike({ EventType: 'viewer-request' }), Match.objectLike({ EventType: 'viewer-response' })],
         }),
-        Origins: [Match.objectLike({ OriginAccessControlId: Match.anyValue() })],
+        Origins: Match.arrayWith([Match.objectLike({ OriginAccessControlId: Match.anyValue() })]),
       }),
     });
   });
@@ -51,7 +51,46 @@ describe('sites stack', () => {
     expect(policy).not.toContain('route53:');
     expect(policy).not.toMatch(/"cloudfront:\*"|"acm:\*"/);
     // Nothing can invoke it but IAM principals allowed to: no URL, no API.
-    expect(Object.keys(sites.findResources('AWS::Lambda::Url'))).toEqual([]);
+    // The only function URL is the site API's.
+    const urls = Object.values(sites.findResources('AWS::Lambda::Url'));
+    expect(urls.map((u) => JSON.stringify(u.Properties.TargetFunctionArn))).toEqual([expect.stringContaining('SiteApiFunction')]);
+  });
+
+  it('routes /_passa/api/* on both distributions to the site API, uncached, with the secret and the viewer\'s Host (M8)', () => {
+    const distributions = Object.values(sites.findResources('AWS::CloudFront::Distribution'));
+    expect(distributions).toHaveLength(2);
+    for (const d of distributions) {
+      const config = d.Properties.DistributionConfig;
+      const [api] = config.CacheBehaviors;
+      expect(config.CacheBehaviors).toHaveLength(1);
+      expect(api).toMatchObject({
+        PathPattern: '/_passa/api/*',
+        AllowedMethods: ['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'POST', 'DELETE'],
+        CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad', // CachingDisabled
+        OriginRequestPolicyId: 'b689b0a8-53d0-40ab-baf2-68738e2966ac', // AllViewerExceptHostHeader
+        ViewerProtocolPolicy: 'redirect-to-https',
+        FunctionAssociations: [expect.objectContaining({ EventType: 'viewer-request' })],
+      });
+      const origin = config.Origins.find((o: { Id: string }) => o.Id === api.TargetOriginId);
+      expect(origin.OriginAccessControlId).toBeUndefined();
+      expect(origin.OriginCustomHeaders).toEqual([{ HeaderName: 'x-passa-origin', HeaderValue: expect.objectContaining({ 'Fn::Join': expect.anything() }) }]);
+      expect(JSON.stringify(origin.OriginCustomHeaders)).toContain('resolve:secretsmanager');
+      expect(api.ResponseHeadersPolicyId).toEqual(config.DefaultCacheBehavior.ResponseHeadersPolicyId);
+    }
+    const url = Object.values(sites.findResources('AWS::Lambda::Url'))[0];
+    expect(url?.Properties.AuthType).toBe('NONE');
+    const host = Object.values(sites.findResources('AWS::CloudFront::Function')).find((f) => String(f.Properties.FunctionConfig.Comment).includes('site API host'));
+    expect(host?.Properties.FunctionCode).toContain("request.headers['x-passa-host']");
+  });
+
+  it('gives the site API forms\' definitions and its own table, and nothing else of the sites (M8 security)', () => {
+    const fn = Object.entries(sites.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith('SiteApiFunction'));
+    expect(Object.keys(fn?.[1].Properties.Environment.Variables ?? {}).sort()).toEqual(['NODE_OPTIONS', 'PASSA_CONFIG', 'PASSA_EDGE_STORE', 'PASSA_ORIGIN_SECRET', 'PASSA_SITES_BUCKET', 'PASSA_SITE_DATA_TABLE']);
+    const policy = JSON.stringify(Object.values(sites.findResources('AWS::IAM::Policy')).filter((p) => JSON.stringify(p).includes('SiteApiFunction')));
+    expect(policy).toContain('/_passa/forms.json');
+    expect(policy).not.toMatch(/"s3:PutObject"|"s3:DeleteObject"|"s3:ListBucket"|"s3:\*"/);
+    expect(policy).not.toContain('PutKey');
+    expect(policy).toContain('cloudfront-keyvaluestore:GetKey');
   });
 
   it('lets the admin function change only the Route 53 zones config lists', () => {
