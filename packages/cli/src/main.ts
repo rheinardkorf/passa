@@ -10,7 +10,7 @@ import { contentSecurityPolicy, DEFAULT_CDN_ALLOWLIST } from '@passa/csp';
 import { HTMX, THEME_GUIDE } from '@passa/render';
 import { chooseServer, login, LoginNeeded, logout, readCredentials, serverUrl, useServer } from './auth.ts';
 import { callTool, ToolRefused } from './mcp.ts';
-import { addMember, type Ask, deleteSite, listAccess, listMembers, listShares, parseRules, publishFolder, removeMember, rollback, setAccess, setName, share, syncFolder, unshare, waitUntilServed } from './deploy.ts';
+import { addMember, answerText, type Ask, deleteResponses, deleteSite, listAccess, listForms, listMembers, listResponses, listShares, responsesCsv, parseRules, publishFolder, removeMember, rollback, setAccess, setName, share, syncFolder, unshare, waitUntilServed } from './deploy.ts';
 import { pull, resolveTarget, siteDetails, sitesList, writeLink } from './sites.ts';
 import { BUILD_MARKER as MARKER, buildSite, drawSiteCard, isEmptyDir, type Build, type BuildOptions } from './site.ts';
 import { initSite } from './init.ts';
@@ -53,6 +53,9 @@ With a Passa deployment:
                                        invite; --from, --expires or --for as for share (no end: until removed)
   passa members remove <site|folder> <email> [--tier gold]   remove them from one tier, or every tier
   passa members list <site|folder> [--tier gold]   the site's members, their dates and last use
+  passa forms <site|folder>            the site's forms, and how many responses each has
+  passa responses <site|folder> <form> [--csv]   a form's responses (--csv for a spreadsheet)
+  passa responses delete <site|folder> <form> [--email e]   delete one person's responses, or all
   passa name <site|folder> <name>      give a site a name (its address); --none removes it
   passa rollback <site|folder> [version]   restore a version (default: the one before the current one)
   passa delete <site|folder> [--now]   delete a site (after a grace period, or --now)
@@ -578,6 +581,48 @@ async function membersCommand(args: string[]) {
   throw new Error(usage);
 }
 
+// A site's forms (M8 R190).
+async function formsCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: DEPLOY_OPTIONS });
+  const target = await targetOf(positionals[0], values.server);
+  const r = await listForms(target);
+  if (values.json) return printJson(r), 0;
+  if (!r.forms.length) return out('No forms yet. Add a ```form block to a Markdown page.'), 0;
+  for (const f of r.forms) {
+    const count = `${f.responses} response${f.responses === 1 ? '' : 's'}`;
+    out(f.live ? `  ${f.id}  ${f.mode}  ${count}  ${f.url ?? f.page ?? ''}` : `  ${f.id}  ${count}  (no longer on the site)`);
+  }
+  out('Read one with: passa responses <site> <form> [--csv]');
+  return 0;
+}
+
+// A form's responses (M8 R190): read, as CSV, or deleted.
+async function responsesCommand(args: string[]) {
+  const deleting = args[0] === 'delete';
+  const { values, positionals } = parseArgs({ args: deleting ? args.slice(1) : args, allowPositionals: true, options: {
+    ...DEPLOY_OPTIONS, csv: { type: 'boolean' }, email: { type: 'string' }, yes: { type: 'boolean' },
+  } });
+  const [site, form] = positionals;
+  if (!form) throw new Error('passa responses <site|folder> <form> [--csv]\n       passa responses delete <site|folder> <form> [--email e] [--yes]');
+  const target = await targetOf(site, values.server);
+  if (deleting) {
+    const r = await deleteResponses(target, form, { ask: askTerminal(values.yes === true, '--yes'), ...(values.email ? { email: values.email } : {}) });
+    if (values.json) return printJson(r), 0;
+    out(`Deleted ${r.removed} response${r.removed === 1 ? '' : 's'} to ${form}${r.email ? ` from ${r.email}` : ''}.`);
+    return 0;
+  }
+  const r = await listResponses(target, form);
+  if (values.csv) return process.stdout.write(responsesCsv(r)), 0;
+  if (values.json) return printJson(r), 0;
+  if (!r.responses.length) return out(`No responses to ${form} yet.`), 0;
+  for (const x of r.responses) {
+    out(`${x.at.slice(0, 16).replace('T', ' ')}  ${x.email}`);
+    for (const f of r.fields) if (x.answers[f] !== undefined) out(`    ${f}: ${answerText(x.answers[f]).replace(/\n/g, '\n      ')}`);
+  }
+  out(`${r.responses.length} response${r.responses.length === 1 ? '' : 's'} (UTC). As a spreadsheet: passa responses <site> ${form} --csv > ${form}.csv`);
+  return 0;
+}
+
 // A change that made a new version (on a Markdown site) moves the folder's version along.
 function writeLinkVersion(target: Awaited<ReturnType<typeof targetOf>>, version: string) {
   if (target.folder && target.link) writeLink(target.folder, { ...target.link, version });
@@ -720,6 +765,8 @@ async function main(argv: string[]): Promise<number> {
     case 'unshare': return unshareCommand(rest);
     case 'shares': return sharesCommand(rest);
     case 'members': return membersCommand(rest);
+    case 'forms': return formsCommand(rest);
+    case 'responses': return responsesCommand(rest);
     case 'name': return nameCommand(rest);
     case 'rollback': return rollbackCommand(rest);
     case 'delete': return deleteCommand(rest);

@@ -31,6 +31,7 @@ export type RuntimeEnv = {
   tokenKey: string;
   authSecret: string;
   edgeStore: string;
+  siteDataTable?: string;
   configurationSet?: string;
   malwareScan: boolean;
   cardsFunction?: string;
@@ -56,6 +57,7 @@ export function runtimeEnv(env: Record<string, string | undefined> = process.env
   const configurationSet = env[ENV.configurationSet];
   const cardsFunction = env[ENV.cardsFunction];
   const mailFunction = env[ENV.mailFunction];
+  const siteDataTable = env[ENV.siteDataTable];
   return {
     config: readConfig(get(ENV.config)),
     tables: { main: get(ENV.table), events: get(ENV.eventsTable) },
@@ -63,6 +65,7 @@ export function runtimeEnv(env: Record<string, string | undefined> = process.env
     tokenKey: get(ENV.tokenKey),
     authSecret: get(ENV.authSecret),
     edgeStore: get(ENV.edgeStore),
+    ...(siteDataTable ? { siteDataTable } : {}),
     ...(configurationSet ? { configurationSet } : {}),
     malwareScan: env[ENV.malwareScan] === '1',
     ...(cardsFunction ? { cardsFunction } : {}),

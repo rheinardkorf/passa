@@ -83,4 +83,58 @@ describe('SiteData', () => {
     expect(await send('b', 'cleo@example.com')).toBe('responses');
     expect(await count(site, 'COUNT')).toMatchObject({ n: 5, forms: 2 });
   });
+
+  it('lists forms and pages through responses (R190)', async () => {
+    const { site, now } = fresh();
+    const big = { ...limits, perMinute: 100, responsesPerSite: 100 };
+    for (const [i, email] of ['a@example.com', 'b@example.com', 'c@example.com'].entries()) {
+      await data.submit({ site, form: 'lunch', mode: 'edit', email, answers: { guests: i }, now: now + i, limits: big });
+    }
+    await data.submit({ site, form: 'dog', mode: 'once', email: 'a@example.com', answers: { name: 'Rex' }, now, limits: big });
+    expect((await data.forms(site)).map((f) => [f.form, f.responses]).sort()).toEqual([['dog', 1], ['lunch', 3]]);
+    const first = await data.responses(site, 'lunch', { limit: 2 });
+    expect(first.items.map((r) => r.email)).toEqual(['a@example.com', 'b@example.com']);
+    const rest = await data.responses(site, 'lunch', { limit: 2, ...(first.cursor ? { cursor: first.cursor } : {}) });
+    expect(rest.items).toEqual([{ email: 'c@example.com', at: new Date(now + 2).toISOString(), answers: { guests: 2 } }]);
+  });
+
+  it('deletes one person\'s responses, exactly theirs, and the counts with them (R190)', async () => {
+    const { site, now } = fresh();
+    const big = { ...limits, perMinute: 100, responsesPerSite: 100, manyPerPerson: 100 };
+    for (const email of ['a@example.com', 'a@example.com', 'a@example.com.au']) {
+      await data.submit({ site, form: 'book', mode: 'many', email, answers: {}, now, limits: big });
+    }
+    expect(await data.deleteResponses(site, 'book', 'a@example.com')).toBe(2);
+    expect((await responses(site, 'book')).map((r) => r.email)).toEqual(['a@example.com.au']);
+    expect(await count(site, 'FORM#book')).toMatchObject({ n: 1 });
+    expect(await count(site, 'COUNT')).toMatchObject({ n: 1, forms: 1 });
+    // Their many count went too: they can answer again.
+    expect((await db.send(new GetCommand({ TableName: table, Key: { pk: `SITE#${site}#FORM#book`, sk: 'COUNT#a@example.com' } }))).Item).toBeUndefined();
+    expect(await data.deleteResponses(site, 'book', 'nobody@example.com')).toBe(0);
+  });
+
+  it('deletes a whole form\'s responses, which frees its place among the site\'s forms (R190, R192)', async () => {
+    const { site, now } = fresh();
+    const send = (form: string) => data.submit({ site, form, mode: 'once', email: 'a@example.com', answers: {}, now, limits: { ...limits, perMinute: 100 } });
+    await send('a');
+    await send('b');
+    expect(await send('c')).toBe('forms');
+    expect(await data.deleteResponses(site, 'a')).toBe(1);
+    expect(await count(site, 'COUNT')).toMatchObject({ n: 1, forms: 1 });
+    expect(await data.forms(site)).toMatchObject([{ form: 'b' }]);
+    expect(await send('c')).toBeUndefined();
+  });
+
+  it('deletes everything a site has (R191)', async () => {
+    const { site, now } = fresh();
+    await data.submit({ site, form: 'book', mode: 'many', email: 'a@example.com', answers: { w: 1 }, now, limits });
+    await data.submit({ site, form: 'lunch', mode: 'edit', email: 'a@example.com', answers: {}, now, limits });
+    const other = fresh().site;
+    await data.submit({ site: other, form: 'book', mode: 'many', email: 'a@example.com', answers: {}, now, limits });
+    await data.deleteSite(site);
+    for (const pk of [`SITE#${site}`, `SITE#${site}#FORM#book`, `SITE#${site}#FORM#lunch`]) {
+      expect((await db.send(new QueryCommand({ TableName: table, KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': pk } }))).Items, pk).toEqual([]);
+    }
+    expect(await data.forms(other)).toHaveLength(1);
+  });
 });

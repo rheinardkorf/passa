@@ -185,6 +185,9 @@ export class ServicesStack extends Stack {
     mailer.grantInvoke(mcp);
     data.table.grantReadWriteData(mcp);
     data.events.grantWriteData(mcp);
+    // Owners read and delete their forms' responses (M8 R190), and delete --now purges them.
+    mcp.addEnvironment(ENV.siteDataTable, data.siteData.tableName);
+    data.siteData.grantReadWriteData(mcp);
     data.sites.grantReadWrite(mcp);
     data.uploads.grantReadWrite(mcp);
     data.tokenKey.grant(mcp, 'kms:GetPublicKey', 'kms:DescribeKey');
@@ -223,6 +226,9 @@ export class ServicesStack extends Stack {
     });
     data.table.grantReadWriteData(purge);
     data.events.grantWriteData(purge);
+    // A purged site's responses go with it (M8 R191).
+    purge.addEnvironment(ENV.siteDataTable, data.siteData.tableName);
+    data.siteData.grantReadWriteData(purge);
     data.sites.grantRead(purge);
     data.sites.grantDelete(purge);
     // Removes the edge records of purged sites and names, and writes those of

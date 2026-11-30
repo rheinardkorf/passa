@@ -10,13 +10,16 @@
 //
 // Every limit is a conditional write, so it holds under concurrent requests.
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
-import { type DynamoDBDocumentClient, GetCommand, PutCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { BatchWriteCommand, type DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { fromCursor, type Page, toCursor } from './db.ts';
 import { newVersionId } from './ids.ts';
 
 export type FormLimits = { formsPerSite: number; responsesPerSite: number; manyPerPerson: number; perMinute: number };
 export type Answers = Record<string, string | number | boolean | string[]>;
 export type StoredResponse = { email: string; at: string; answers: Answers };
+// A form with responses (R190): its count, and when its first response came.
+export type FormCount = { form: string; responses: number; since: string };
 // Why a response wasn't stored: one limit each (R192), or a once form answered (R186).
 export type Refusal = 'answered' | 'rate' | 'forms' | 'responses' | 'many';
 
@@ -131,5 +134,85 @@ export class SiteData {
     }
     await this.#db.send(new PutCommand({ TableName: this.#table, Item: item(`RESP#${email}`) }));
     return undefined;
+  }
+
+  // R190: the site's forms with responses, and how many each has.
+  async forms(site: string): Promise<FormCount[]> {
+    const items = await this.#all(sitePk(site), 'FORM#');
+    return items.map((i) => ({ form: String(i.form), responses: Number(i.n ?? 0), since: String(i.since) }));
+  }
+
+  // R190: a form's responses, a page at a time, oldest person first.
+  async responses(site: string, form: string, options: { limit: number; cursor?: string }): Promise<Page<StoredResponse>> {
+    const ExclusiveStartKey = fromCursor(options.cursor);
+    const { Items, LastEvaluatedKey } = await this.#db.send(new QueryCommand({
+      TableName: this.#table,
+      KeyConditionExpression: 'pk = :pk AND begins_with(sk, :resp)',
+      ExpressionAttributeValues: { ':pk': formPk(site, form), ':resp': 'RESP#' },
+      Limit: options.limit,
+      ...(ExclusiveStartKey ? { ExclusiveStartKey } : {}),
+    }));
+    const cursor = toCursor(LastEvaluatedKey);
+    return { items: (Items ?? []).map((i) => ({ email: String(i.email), at: String(i.at), answers: i.answers as Answers })), ...(cursor ? { cursor } : {}) };
+  }
+
+  // R190: one person's responses to a form, or all of them, and the counts
+  // with them, so the limits free up. Returns how many responses went.
+  async deleteResponses(site: string, form: string, email?: string): Promise<number> {
+    const mine = (sk: string) => email === undefined || sk === `RESP#${email}` || sk.startsWith(`RESP#${email}#`) || sk === `COUNT#${email}`;
+    const items = (await this.#all(formPk(site, form))).filter((i) => mine(String(i.sk)));
+    const removed = items.filter((i) => String(i.sk).startsWith('RESP#')).length;
+    await this.#deleteAll(items.map((i) => ({ pk: String(i.pk), sk: String(i.sk) })));
+    const formKey = { pk: sitePk(site), sk: `FORM#${form}` };
+    if (email === undefined) {
+      // The whole form: it no longer counts against the site's forms.
+      const { Item } = await this.#db.send(new GetCommand({ TableName: this.#table, Key: formKey }));
+      if (Item) {
+        await this.#db.send(new TransactWriteCommand({ TransactItems: [
+          { Delete: { TableName: this.#table, Key: formKey } },
+          { Update: { TableName: this.#table, Key: { pk: sitePk(site), sk: 'COUNT' }, UpdateExpression: 'ADD forms :less, n :fewer', ExpressionAttributeValues: { ':less': -1, ':fewer': -removed } } },
+        ] }));
+      }
+    } else if (removed) {
+      await this.#db.send(new TransactWriteCommand({ TransactItems: [
+        { Update: { TableName: this.#table, Key: formKey, UpdateExpression: 'ADD n :fewer', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':fewer': -removed } } },
+        { Update: { TableName: this.#table, Key: { pk: sitePk(site), sk: 'COUNT' }, UpdateExpression: 'ADD n :fewer', ExpressionAttributeValues: { ':fewer': -removed } } },
+      ] }));
+    }
+    return removed;
+  }
+
+  // R191: everything a site has, when the site is deleted.
+  async deleteSite(site: string): Promise<void> {
+    for (const { form } of await this.forms(site)) await this.#deleteAll((await this.#all(formPk(site, form))).map((i) => ({ pk: String(i.pk), sk: String(i.sk) })));
+    await this.#deleteAll((await this.#all(sitePk(site))).map((i) => ({ pk: String(i.pk), sk: String(i.sk) })));
+  }
+
+  async #all(pk: string, prefix?: string): Promise<Record<string, unknown>[]> {
+    const items: Record<string, unknown>[] = [];
+    let ExclusiveStartKey: Record<string, unknown> | undefined;
+    do {
+      const page = await this.#db.send(new QueryCommand({
+        TableName: this.#table,
+        KeyConditionExpression: prefix ? 'pk = :pk AND begins_with(sk, :prefix)' : 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': pk, ...(prefix ? { ':prefix': prefix } : {}) },
+        ...(ExclusiveStartKey ? { ExclusiveStartKey } : {}),
+      }));
+      items.push(...(page.Items ?? []));
+      ExclusiveStartKey = page.LastEvaluatedKey;
+    } while (ExclusiveStartKey);
+    return items;
+  }
+
+  async #deleteAll(keys: { pk: string; sk: string }[]): Promise<void> {
+    for (let i = 0; i < keys.length; i += 25) {
+      let requests = keys.slice(i, i + 25).map((Key) => ({ DeleteRequest: { Key } }));
+      for (let attempt = 0; requests.length; attempt++) {
+        if (attempt > 8) throw new Error('site data: deletes kept coming back unprocessed');
+        if (attempt) await new Promise((r) => setTimeout(r, 50 * 2 ** attempt));
+        const { UnprocessedItems } = await this.#db.send(new BatchWriteCommand({ RequestItems: { [this.#table]: requests } }));
+        requests = (UnprocessedItems?.[this.#table] ?? []) as typeof requests;
+      }
+    }
   }
 }
