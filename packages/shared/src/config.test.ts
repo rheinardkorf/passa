@@ -39,6 +39,16 @@ describe('config', () => {
     expect(() => parseConfig({ ...example, stages: { dev: { region: 'us-east-1' } } })).toThrow();
   });
 
+  it('turns the site API\'s interactions off unless the config, or one stage, turns them on (M8)', () => {
+    const rest: Record<string, unknown> = { ...example };
+    delete rest.siteApi;
+    const devOnly = parseConfig({ ...rest, stages: { dev: { siteApi: { forms: true } } } });
+    expect([parseConfig(rest).siteApi, stageConfig(devOnly, 'dev').siteApi, stageConfig(devOnly, 'prod').siteApi]).toEqual([{ forms: false }, { forms: true }, { forms: false }]);
+    const allButProd = parseConfig({ ...rest, siteApi: { forms: true }, stages: { prod: { siteApi: { forms: false } } } });
+    expect([stageConfig(allButProd, 'dev').siteApi.forms, stageConfig(allButProd, 'prod').siteApi.forms]).toEqual([true, false]);
+    expect(() => parseConfig({ ...rest, siteApi: { comments: true } })).toThrow();
+  });
+
   it('reads the sender’s address and domain', () => {
     expect([senderAddress('Passa <no-reply@example.com>'), senderDomain('Passa <no-reply@example.com>')]).toEqual(['no-reply@example.com', 'example.com']);
     expect([senderAddress('no-reply@example.com'), senderDomain('no-reply@example.com')]).toEqual(['no-reply@example.com', 'example.com']);

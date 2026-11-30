@@ -197,8 +197,8 @@ const rateKey = (name: string, windowStart: number) => ({ pk: `RATE#${name}`, sk
 const epochSeconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
 // Paging cursors are the query's last key, opaque to callers.
-const toCursor = (key: Record<string, unknown> | undefined) => (key ? Buffer.from(JSON.stringify(key)).toString('base64url') : undefined);
-function fromCursor(cursor: string | undefined): Record<string, unknown> | undefined {
+export const toCursor = (key: Record<string, unknown> | undefined) => (key ? Buffer.from(JSON.stringify(key)).toString('base64url') : undefined);
+export function fromCursor(cursor: string | undefined): Record<string, unknown> | undefined {
   if (!cursor) return undefined;
   try {
     const key: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString());

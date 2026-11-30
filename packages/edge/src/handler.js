@@ -159,25 +159,50 @@ function serve(request, siteId, version, served, open) {
   return request;
 }
 
-// options: { kvs, crypto, now (ms), sites (the site domain), auth (auth. origin), scheme (https unless local) }
-async function handle(event, options) {
-  const request = event.request;
-  const host = request.headers.host ? request.headers.host.value.toLowerCase() : '';
-  const suffix = '.' + options.sites;
+// The host's label is a site ID or a name (M2 R44); a name is looked up. A
+// host outside the site domain is a custom domain, looked up whole (M4 R122).
+// Null for a host no site can have. The site API (api/) reads hosts this way too.
+function hostOf(host, sites) {
+  const suffix = '.' + sites;
   // Locally the site domain carries the proxy's port, which no domain has.
-  const portMatch = /:\d+$/.exec(options.sites);
+  const portMatch = /:\d+$/.exec(sites);
   const port = portMatch ? portMatch[0] : '';
-  // The host's label is a site ID or a name (M2 R44); a name is looked up. A
-  // host outside the site domain is a custom domain, looked up whole (M4 R122).
   const label = host.endsWith(suffix) ? host.slice(0, -suffix.length) : '';
   const domain = label ? '' : host.slice(0, host.length - port.length);
   const custom = domain !== '' && host === domain + port && DOMAIN.test(domain);
   const byId = SITE_ID.test(label);
+  if (!custom && !byId && !NAME.test(label)) return null;
+  return { suffix: suffix, port: port, label: label, domain: domain, custom: custom, byId: byId };
+}
+
+function siteIdOf(at, kvs) {
+  return at.custom ? readText(kvs, 'd:' + at.domain) : at.byId ? Promise.resolve(at.label) : readText(kvs, 'n:' + at.label);
+}
+
+// A site cookie: signed for this site (valid), and not out of date (current).
+// The site API (api/) checks cookies this way too.
+async function cookieOf(value, siteId, record, options) {
+  const cookie = parseSigned(value);
+  const key = cookie ? await readKey(options.kvs, cookie.kid) : null;
+  const valid = !!(cookie && key && record && cookie.site === siteId && sameHex(cookie.sig, sign(options.crypto, key, 'cookie', fieldsOf(cookie))));
+  return { cookie: cookie, valid: valid, current: valid && cookie.v === record.v && cookie.exp > Math.floor(options.now / 1000) };
+}
+
+// options: { kvs, crypto, now (ms), sites (the site domain), auth (auth. origin), scheme (https unless local) }
+async function handle(event, options) {
+  const request = event.request;
+  const host = request.headers.host ? request.headers.host.value.toLowerCase() : '';
+  const at = hostOf(host, options.sites);
   const path = request.uri;
-  if ((!custom && !byId && !NAME.test(label)) || !PATH.test(path)) return notFound();
+  if (!at || !PATH.test(path)) return notFound();
+  const suffix = at.suffix;
+  const port = at.port;
+  const label = at.label;
+  const domain = at.domain;
+  const custom = at.custom;
 
   const now = Math.floor(options.now / 1000);
-  const siteId = custom ? await readText(options.kvs, 'd:' + domain) : byId ? label : await readText(options.kvs, 'n:' + label);
+  const siteId = await siteIdOf(at, options.kvs);
   // CloudFront only routes attached domains here, so an unknown one is a slip.
   if (custom && !siteId) return notFound();
   const record = siteId ? await readJson(options.kvs, 's:' + siteId) : null;
@@ -227,12 +252,11 @@ async function handle(event, options) {
     return request;
   }
 
-  // The site cookie, checked once: signed for this site (valid), and not out of
-  // date (current). Paths decide below whether it opens them.
-  const cookie = parseSigned(request.cookies[COOKIE] ? request.cookies[COOKIE].value : null);
-  const key = cookie ? await readKey(options.kvs, cookie.kid) : null;
-  const valid = cookie && key && record && cookie.site === siteId && sameHex(cookie.sig, sign(options.crypto, key, 'cookie', fieldsOf(cookie)));
-  const current = valid && cookie.v === record.v && cookie.exp > now;
+  // The site cookie, checked once. Paths decide below whether it opens them.
+  const checked = await cookieOf(request.cookies[COOKIE] ? request.cookies[COOKIE].value : null, siteId, record, options);
+  const cookie = checked.cookie;
+  const valid = checked.valid;
+  const current = checked.current;
   // The address auth. signs in to: the custom domain, or the host's label.
   const asked = custom ? domain : label;
 

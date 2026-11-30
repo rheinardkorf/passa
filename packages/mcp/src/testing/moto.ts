@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { type Config, createTables, Events, SiteFiles, Store, TableEdgeStore, type User } from '@passa/shared';
+import { type Config, createTables, Events, SiteData, SiteFiles, Store, TableEdgeStore, type User } from '@passa/shared';
 import type { Deps } from '../publisher.ts';
 
 const endpoint = process.env.PASSA_TEST_AWS_ENDPOINT ?? 'http://127.0.0.1:5005';
@@ -25,6 +25,8 @@ export const testConfig: Config = {
   reservedNames: ['blog'],
   domains: { zones: [], namesPerTenant: 10 },
   retention: { versionDays: 30, monthEndMonths: 24, timeZone: 'UTC', eventYears: 7 },
+  siteApi: { forms: true },
+  forms: { responseBytes: 16_384, formsPerSite: 50, responsesPerSite: 20_000, manyPerPerson: 100, perMinute: 10 },
   cdnAllowlist: ['cdn.jsdelivr.net'],
 };
 
@@ -32,13 +34,14 @@ export type TestEnv = Deps & {
   db: DynamoDBDocumentClient;
   s3: S3Client;
   edge: TableEdgeStore;
-  tables: { main: string; events: string; edge: string };
+  siteData: SiteData;
+  tables: { main: string; events: string; edge: string; siteData: string };
   buckets: { sites: string; uploads: string };
 };
 
 export async function testEnv(config: Config = testConfig): Promise<TestEnv> {
   const id = randomBytes(4).toString('hex');
-  const tables = { main: `passa-${id}`, events: `passa-events-${id}`, edge: `passa-edge-${id}` };
+  const tables = { main: `passa-${id}`, events: `passa-events-${id}`, edge: `passa-edge-${id}`, siteData: `passa-site-data-${id}` };
   const buckets = { sites: `passa-sites-${id}`, uploads: `passa-uploads-${id}` };
   const client = new DynamoDBClient(aws);
   const db = DynamoDBDocumentClient.from(client, { marshallOptions: { removeUndefinedValues: true } });
@@ -57,6 +60,7 @@ export async function testEnv(config: Config = testConfig): Promise<TestEnv> {
     files: new SiteFiles(s3, buckets),
     events: new Events(db, tables.events, config.retention.eventYears),
     edge: new TableEdgeStore(db, tables.edge),
+    siteData: new SiteData(db, tables.siteData),
   };
 }
 

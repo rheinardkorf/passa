@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { accessToken, LoginNeeded, login, logout, readCredentials } from './auth.ts';
 import { request } from './http.ts';
 import { callTool } from './mcp.ts';
-import { addMember, deleteSite, listAccess, listMembers, listShares, parseRules, removeMember, publishFolder, rollback, setAccess, setName, share, syncFolder, unshare, waitUntilServed } from './deploy.ts';
+import { addMember, deleteResponses, deleteSite, listAccess, listForms, listMembers, listResponses, listShares, responsesCsv, parseRules, removeMember, publishFolder, rollback, setAccess, setName, share, syncFolder, unshare, waitUntilServed } from './deploy.ts';
 import { pull, readLink, resolveTarget } from './sites.ts';
 
 let stack: Stack;
@@ -159,6 +159,32 @@ describe('changing sites (R106–R110)', () => {
     const asked: string[] = [];
     return { asked, ask: (q: string) => Promise.resolve(void asked.push(q)).then(() => answer) };
   };
+
+  it('lists forms, reads their responses as CSV, and deletes them, asking first (M8 R190)', async () => {
+    const { dir } = await signedIn();
+    const folder = folderWith({ 'index.md': '# RSVP\n\n```form\nid: rsvp\nmode: many\nfields:\n  - { name: words, type: text }\n  - { name: guests, type: number }\n```\n' });
+    const site = await publishFolder(server, folder, 'RSVP', { dir, ask: answering(true).ask });
+    const target = await resolveTarget(folder, { dir });
+    const limits = { formsPerSite: 50, responsesPerSite: 100, manyPerPerson: 100, perMinute: 100 };
+    for (const [email, words, guests] of [['anna@example.com', '=SUM(A1)', -1], ['ben@example.com', 'Hi, "all"', 2]] as const) {
+      await stack.env.siteData.submit({ site: site.site_id, form: 'rsvp', mode: 'many', email, answers: { words, guests }, now: Date.UTC(2026, 11, 1), limits });
+    }
+    expect((await listForms(target, { dir })).forms).toEqual([expect.objectContaining({ id: 'rsvp', live: true, mode: 'many', responses: 2 })]);
+    const r = await listResponses(target, 'rsvp', { dir });
+    // A formula is neutralised; a negative number stays a number; quotes and commas are escaped.
+    expect(responsesCsv(r)).toBe([
+      'email,at,words,guests',
+      'anna@example.com,2026-12-01T00:00:00.000Z,\'=SUM(A1),-1',
+      'ben@example.com,2026-12-01T00:00:00.000Z,"Hi, ""all""",2',
+      '',
+    ].join('\r\n'));
+
+    const no = answering(false);
+    await expect(deleteResponses(target, 'rsvp', { dir, email: 'Anna@example.com', ask: no.ask })).rejects.toThrow('Nothing was deleted.');
+    expect(no.asked[0]).toContain('Delete every response anna@example.com sent to rsvp');
+    expect(await deleteResponses(target, 'rsvp', { dir, email: 'anna@example.com', ask: answering(true).ask })).toMatchObject({ removed: 1 });
+    expect((await listResponses(target, 'rsvp', { dir })).responses.map((x) => x.email)).toEqual(['ben@example.com']);
+  });
 
   it('publishes a folder privately, then syncs changes, asking before it removes anything', async () => {
     const { dir } = await signedIn();

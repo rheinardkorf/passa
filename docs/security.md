@@ -14,8 +14,20 @@ Passa's job is keeping private things private, so most of its design is about th
 - **Private by default.** A new site is private, anything no rule covers is private, and nothing becomes public without an explicit confirmation.
 - **Access taken back at once.** Unsharing or removing a member takes effect from that person's next request, even with a page already open. Before sharing or adding a member, the email is read back to you, since a typo would let a stranger in.
 - **One origin per site.** Each site has its own subdomain, so one site's scripts can't read another's pages or cookies.
-- **A strict Content Security Policy.** Pages can load scripts and styles only from the site and a few public CDNs. They can make requests to their own site, for fragments, and nowhere else, and can't post forms anywhere. A page can't send what it shows to someone else.
+- **A strict Content Security Policy.** Pages can load scripts and styles only from the site and a few public CDNs. They can make requests to their own site, for fragments and forms, and nowhere else, and can't post HTML forms anywhere. A page can't send what it shows to someone else.
+- **Forms checked by Passa, not the page.** Answers to [[Forms]] are checked against the form as published, and stored with the email the person signed in with, never one the request names. Requests must come from the site's own pages: Passa checks the browser's origin and fetch metadata, so another site, even a sibling on the same domain, can't send answers on someone's behalf. Only the site's owner reads the answers, which are deleted with the site.
 - **Nothing leaks through lists.** On Markdown sites, lists, tag pages, feeds and social cards only ever include pages the visitor can see.
+
+## The site API
+
+Pages can do a few things beyond showing content, such as [[Forms]], through Passa's own fixed API at `/_passa/api/` on each site's address. Sites never run code of their own on the server. Each of these interactions is off until a deployment turns it on, and all follow the same rules:
+
+- **Checked as the page is.** Every request is checked by the same code the edge uses for pages: someone can use an interaction only if they could open the page it's on, signed in to the site. Access taken away applies from the next request.
+- **From the site's own pages only.** Requests must carry the site's own origin, or fetch metadata saying they came from the site, and HTMX's header, which no other site can send. Sibling sites on the same domain are refused.
+- **Nothing to probe.** Anything refused gets the same empty answer, whatever the reason, so requests can't find out what a site has.
+- **The server decides.** What an interaction accepts comes from the site as published, never from the page in a browser, and who did it comes from their sign-in, never from the request.
+- **Bounded and owned.** Sizes, counts and rates are capped per site and per person. What people send is kept in a table of its own, read only by the site's owner, and deleted with the site.
+- **Behind CloudFront.** The API's function accepts requests only from CloudFront, which sends it a secret.
 
 ## How sign-in works
 

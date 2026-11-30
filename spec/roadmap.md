@@ -13,24 +13,53 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | [M4: Custom domains](iterations/m4-custom-domains.md) | A site at its own domain, attached by an admin |
 | [M5: Sharing](iterations/m5-sharing.md) | Sharing a path with a person by email, mail providers, admin users |
 | [M6: Membership](iterations/m6-membership.md) | Tiers of members, access in a site's files, start and end dates |
+| [M7: Fragments and sign-in](iterations/m7-fragments.md) | Parts of a page loaded only for those allowed to see them, and a login block. Demo passed on dev and production 2026-11-30 |
 
 ## In progress
 
 | Milestone | State |
 | --- | --- |
-| [M7: Fragments and sign-in](iterations/m7-fragments.md) | Steps 1–3 built and in production; step 4 (the demo on dev, then production) left |
+| [M8: Forms](iterations/m8-forms.md) | Steps 1–4 built; the demo passed on dev 2026-11-30. Off unless a deployment turns it on (`siteApi.forms`). Production waits for the Lambda concurrency increase, then a reservation for the site API |
 
 ## Next
 
 | Milestone | State |
 | --- | --- |
-| [M8: Forms](iterations/m8-forms.md) | Spec approved: the first site API |
+| Site features | Spec to write, before a second publisher or comments: admins choose which sites have which site API features (forms now, comments later), with a default for new sites in the config. Enforced at publishing and, through the site's edge record, by the API, so turning a feature off stops it at once and keeps what was sent. Sites with forms published keep them |
 | [M9: Self-hosted](iterations/m9-self-hosted.md) | Draft from an earlier roadmap, to be revised for M3–M8 before work starts |
 | MFA: two-step sign-in | Draft, parked, not yet in the repo: a second factor for publishers and admins |
 | [Not-found pages](iterations/not-found-pages.md) | Draft: a site's own 404 page, through one miss handler that AWS, self-hosted and `passa serve` all call |
 | [Redirects](iterations/redirects.md) | Draft, after not-found pages: old paths to new ones, from front matter and `_site.yml`, on misses only |
 
+## Fixes to make
+
+Bugs found in use, small enough to need no spec.
+
+### Custom domains: an apex pointer counts as set while it points elsewhere
+
+Found 2026-11-19, moving an old domain from Netlify to a Passa site. `pending()` (`packages/admin/src/dns.ts`) checks a CNAME's target, but takes an apex's A/ALIAS pointer as set if the name resolves to any address at all. A domain still pointing at its old host therefore:
+
+- never shows its pointer in `passa admin domain add`, which lists only missing records for DNS outside Route 53;
+- gets a ✓ for it in `passa admin domain status`;
+- reports Live while it still serves the old site.
+
+The fix:
+
+1. An A/ALIAS pointer counts only if its addresses overlap the CloudFront endpoint's, or reverse-resolve to `*.cloudfront.net`. Otherwise it's reported with what it resolves to now and what to change.
+2. For DNS outside Route 53, `domain add` prints every record once, marking those already right, not only the missing ones.
+3. Tests: an apex resolving elsewhere, resolving correctly, and a CloudFront address found by reverse lookup.
+
 ## Later
+
+### Comments
+
+A second site API interaction after forms, reusing its checks, storage and owner tools: a thread per page (or per blog post, from the layout or front matter), replies, and moderation. Open questions for its spec:
+
+1. **Showing people to each other.** Forms only show people their own answers; comments are read by others. Passa knows people by email, which is never shown, so commenters need a display name: a per-site profile.
+2. **A gate for writing as well as reading.** "Public to read, members to write" needs a second gate. Site cookies carry the IDs of the rules a viewer opens, not tier names, so a write gate is "can open rule X" (such as `/family/`), or the cookie changes.
+3. **Load.** Comments on a public page are fetched on every view, by everyone: they need caching at CloudFront, invalidated when someone posts.
+4. **Threads.** A parent ID, a depth limit, order and paging.
+5. **Moderation and content.** Owners hide or delete comments, perhaps hold them for approval; comments as a safe subset of Markdown.
 
 ### Lean dependencies
 

@@ -4,7 +4,11 @@
 import { createRequire } from 'node:module';
 import { transformSync } from 'esbuild';
 import { type Config, siteDomain } from '@passa/shared';
+import { HOST_HEADER } from './api/headers.ts';
 import { handlerSource, responseSource } from './load.ts';
+
+export { HOST_HEADER, SECRET_HEADER } from './api/headers.ts';
+export { API_PREFIX } from './api/forms.ts';
 
 // CloudFront Functions are limited to 10 KB of code.
 export const MAX_FUNCTION_BYTES = 10 * 1024;
@@ -49,6 +53,15 @@ async function handler(event) {
 `;
   return checkSize(minify(code, 'handler'));
 }
+
+// The viewer-request function for the site API (M8): passes on the viewer's
+// Host, which the function URL origin replaces with its own.
+export const apiHostFunctionCode = (): string => checkSize(`function handler(event) {
+  var request = event.request;
+  request.headers['${HOST_HEADER}'] = { value: request.headers.host ? request.headers.host.value : '' };
+  return request;
+}
+`);
 
 // The viewer-response function, which decides x-robots-tag and cross-origin-resource-policy.
 export function responseFunctionCode(config: Pick<Config, 'domain' | 'siteDomain'>): string {

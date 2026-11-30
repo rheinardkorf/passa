@@ -16,12 +16,17 @@ export type FunctionProps = Pick<NodejsFunctionProps, 'environment' | 'memorySiz
   // Draws social cards: resvg's WebAssembly goes beside the bundle, where
   // render/src/cards.ts looks for it.
   cards?: boolean;
+  // Runs the edge handler (the site API, M8): handler.js goes beside the
+  // bundle, where edge/src/load.ts reads it, as the CloudFront Function's code.
+  edgeHandler?: boolean;
 };
 
+const EDGE_HANDLER = resolve(REPO_ROOT, 'packages/edge/src/handler.js');
 const RESVG_WASM = createRequire(resolve(REPO_ROOT, 'packages/render/package.json')).resolve('@resvg/resvg-wasm/index_bg.wasm');
 
 export function nodeFunction(scope: Construct, id: string, props: FunctionProps): NodejsFunction {
-  const { entry, removalPolicy, cards, ...rest } = props;
+  const { entry, removalPolicy, cards, edgeHandler, ...rest } = props;
+  const copies = [...(cards ? [`cp "${RESVG_WASM}" "{out}/resvg.wasm"`] : []), ...(edgeHandler ? [`cp "${EDGE_HANDLER}" "{out}/handler.js"`] : [])];
   return new NodejsFunction(scope, id, {
     entry: resolve(REPO_ROOT, entry),
     projectRoot: REPO_ROOT,
@@ -42,11 +47,11 @@ export function nodeFunction(scope: Construct, id: string, props: FunctionProps)
       keepNames: true, // oidc-provider names its stored records after its classes
       sourceMap: true,
       banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
-      ...(cards ? {
+      ...(copies.length ? {
         commandHooks: {
           beforeBundling: () => [],
           beforeInstall: () => [],
-          afterBundling: (_input: string, output: string) => [`cp "${RESVG_WASM}" "${output}/resvg.wasm"`],
+          afterBundling: (_input: string, output: string) => copies.map((c) => c.replace('{out}', output)),
         },
       } : {}),
     },

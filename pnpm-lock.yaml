@@ -319,6 +319,9 @@ importers:
 
   packages/edge:
     dependencies:
+      '@aws-sdk/client-cloudfront-keyvaluestore':
+        specifier: 3.1169.0
+        version: 3.1169.0
       '@aws-sdk/client-dynamodb':
         specifier: 3.1169.0
         version: 3.1169.0
@@ -343,6 +346,9 @@ importers:
       '@passa/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@passa/render':
+        specifier: workspace:*
+        version: link:../render
       '@passa/shared':
         specifier: workspace:*
         version: link:../shared
@@ -353,9 +359,9 @@ importers:
         specifier: 4.0.1
         version: 4.0.1
     devDependencies:
-      '@passa/render':
-        specifier: workspace:*
-        version: link:../render
+      '@types/aws-lambda':
+        specifier: 8.10.164
+        version: 8.10.164
       playwright-core:
         specifier: 1.64.1
         version: 1.64.1

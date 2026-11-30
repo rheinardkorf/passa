@@ -2,7 +2,7 @@
 // signing key, the auth secrets and the edge's KeyValueStore. Production keeps
 // all of it if the stack is ever deleted; dev doesn't.
 import { authSecretsSchema } from '@passa/auth/secrets';
-import { type Config, eventsTable, mainTable } from '@passa/shared';
+import { type Config, eventsTable, mainTable, siteDataTable } from '@passa/shared';
 import { CustomResource, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { KeyValueStore } from 'aws-cdk-lib/aws-cloudfront';
 import { AttributeType, Billing, StreamViewType, TableV2, type TablePropsV2 } from 'aws-cdk-lib/aws-dynamodb';
@@ -41,6 +41,7 @@ function tableProps(input: TableInput): Pick<TablePropsV2, 'partitionKey' | 'sor
 export class DataStack extends Stack {
   readonly table: TableV2;
   readonly events: TableV2;
+  readonly siteData: TableV2;
   readonly sites: Bucket;
   readonly uploads: Bucket;
   readonly tokenKey: Key;
@@ -66,6 +67,9 @@ export class DataStack extends Stack {
     });
     // Events expire after config.retention.eventYears (each carries its own TTL).
     this.events = new TableV2(this, 'Events', { ...table, ...tableProps(eventsTable(`${prefix}-events`)), tableName: `${prefix}-events`, timeToLiveAttribute: 'ttl' });
+    // Site data (M8): what viewers send to sites' forms, apart from Passa's own
+    // records, so it can be backed up, sized and deleted apart.
+    this.siteData = new TableV2(this, 'SiteData', { ...table, ...tableProps(siteDataTable(`${prefix}-site-data`)), tableName: `${prefix}-site-data`, timeToLiveAttribute: 'ttl' });
 
     const bucket = { blockPublicAccess: BlockPublicAccess.BLOCK_ALL, encryption: BucketEncryption.S3_MANAGED, enforceSSL: true, objectOwnership: ObjectOwnership.BUCKET_OWNER_ENFORCED, removalPolicy, autoDeleteObjects: !props.keep };
     this.sites = new Bucket(this, 'Sites', bucket);

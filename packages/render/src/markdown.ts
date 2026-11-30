@@ -9,6 +9,7 @@ import Mustache from 'mustache';
 import { parse as parseYaml } from 'yaml';
 import { languages } from './languages.ts';
 import { DEFAULT_WIDGETS, chartSvg, parseOptions, widgetShapeProblem } from './widgets.ts';
+import { type FormDefinition, parseForm } from './forms.ts';
 import { escapeHtml, resolveFrom, slugify } from './text.ts';
 
 for (const [name, lang] of Object.entries(languages)) hljs.registerLanguage(name, lang);
@@ -35,15 +36,20 @@ export type PageState = {
   startsWithHeading?: boolean;
   excerpt?: string;
   mermaid: boolean;
-  // True when the page embeds a fragment or has a login block, so its layout loads HTMX.
+  // The mark of the page's own rule (M6 R167), when it isn't public, for its forms.
+  mark?: string | undefined;
+  // True when the page embeds a fragment or has a login block or a form, so its layout loads HTMX.
   embeds: boolean;
   // Blocks render refuses (M7 R172): an embed with a missing src, or one that
   // isn't a fragment; a login block it can't read.
   badEmbeds: string[];
+  // The page's forms (M8 R183), and the form blocks render refuses (R182).
+  forms: FormDefinition[];
+  badForms: string[];
 };
 
 export const pageState = (source: string | null, dir: string): PageState => ({
-  source, dir, links: new Set(), missing: [], ids: new Set(), toc: [], problems: [], mermaid: false, embeds: false, badEmbeds: [],
+  source, dir, links: new Set(), missing: [], ids: new Set(), toc: [], problems: [], mermaid: false, embeds: false, badEmbeds: [], forms: [], badForms: [],
 });
 
 export type Env = { page: PageState };
@@ -97,6 +103,7 @@ export function markdownFor(ctx: MarkdownContext): Markdown {
     const name = info.split(/\s+/)[0] ?? '';
     if (name === 'fragment') return embed(token.content, env);
     if (name === 'login') return login(token.content, env);
+    if (name === 'form') return form(token.content, env);
     const template = ctx.widgets.get(name) ?? DEFAULT_WIDGETS[name];
     if (!template) return fallback();
     const content = token.content;
@@ -176,6 +183,29 @@ export function markdownFor(ctx: MarkdownContext): Markdown {
     const label = escapeHtml(data.label === undefined ? 'Sign in' : String(data.label));
     const back = encodeURIComponent(env.page.url ?? '/');
     return `<div class="passa-login${classes}" hx-get="/_passa/login?show_user=${data.show_user === true}" hx-trigger="load" hx-swap="innerHTML"><a class="passa-login-link" href="/_passa/signin?path=${back}">${label}</a></div>\n`;
+  };
+
+  // A form (M8 R183): a placeholder the site API fills with the form for
+  // viewers who may answer it, showing its fallback (a sign-in link unless
+  // the block gives one) to everyone else. The definition goes into the
+  // version, not the page.
+  const form = (content: string, env: Env) => {
+    const parsed = parseForm(content);
+    if ('problem' in parsed) {
+      env.page.badForms.push(parsed.problem);
+      return '';
+    }
+    const page = env.page.url ?? '/';
+    env.page.forms.push({
+      ...parsed.form, page, source: env.page.source,
+      thanks: parsed.thanks === null ? null : md.render(parsed.thanks, env),
+    });
+    env.page.embeds = true;
+    const fallback = parsed.fallback === null
+      ? `<a class="passa-login-link" href="/_passa/signin?path=${encodeURIComponent(page)}">Sign in to answer</a>`
+      : md.render(parsed.fallback, env);
+    const mark = env.page.mark ? ` data-passa-rule="${env.page.mark}"` : '';
+    return `<div class="w-form" hx-get="/_passa/api/forms/${parsed.form.id}" hx-trigger="load" hx-swap="innerHTML"${mark}>${fallback}</div>\n`;
   };
 
   // An embed (M7 R171): a placeholder HTMX fills with a fragment, showing its

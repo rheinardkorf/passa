@@ -7,6 +7,7 @@ import { authTestDeps } from '@passa/auth/testing';
 import { createMcpApp, Publisher } from '@passa/mcp';
 import { type TestEnv, testEnv } from '@passa/mcp/testing';
 import { loadTokenKey, OidcStore } from '@passa/shared';
+import { siteApi } from './api/site-api.ts';
 import { startProxy } from './proxy.ts';
 
 export type Stack = {
@@ -30,6 +31,7 @@ export async function startStack(): Promise<Stack> {
     cdnAllowlist: env.config.cdnAllowlist,
     auth: (req, res) => auth(req, res),
     mcp: (req, res) => mcp(req, res),
+    api: siteApi({ edge: env.edge, s3: env.s3, bucket: env.buckets.sites, data: env.siteData, config: env.config }),
   }, 0);
   const port = (server.address() as AddressInfo).port;
   const siteUrl = (id: string) => `http://${id}.localhost:${port}/`;

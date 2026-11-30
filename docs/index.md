@@ -29,6 +29,7 @@ Say "publish this" to an AI agent and get back a link. Passa turns what you and 
 - **Private by default.** Only you can open a new site, after signing in. Share it, or one folder, with people by email; open folders to tiers of members; or make folders, or the whole site, public.
 - **Your own domains.** Give a site a domain of its own, such as `docs.example.com`.
 - **Markdown first.** Send Markdown and Passa renders it with a theme, wikilinks, widgets, charts and diagrams. Plain HTML and other files work too.
+- **Forms.** Ask the people a site is for to RSVP, suggest or sign a guestbook, and read their answers as a spreadsheet.
 - **Versions.** Every change is a new version, and you can roll back.
 - **Agents and people alike.** Agents connect over MCP with OAuth; the `passa` command does the same from a terminal.
 - **Self-hosted.** Passa is open source and runs in your own AWS account. There's no hosted service.

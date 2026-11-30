@@ -170,8 +170,8 @@ On dev, on the family site: anna answers the RSVP, comes back, sees the answer a
 
 ## Early checks
 
-- **The API behind CloudFront:** a function URL with origin access control under `/_passa/api/*` on the existing distribution, with the viewer-request function and its caching rules unaffected for other paths. Lambda POST bodies through origin access control need a signed payload hash; check HTMX's requests pass.
-- **Cookie checks shared:** the edge's cookie verification (a CloudFront Function, ES5-style) and the Lambda's run the same tests from one source.
+- **The API behind CloudFront:** a function URL with origin access control under `/_passa/api/*` on the existing distribution, with the viewer-request function and its caching rules unaffected for other paths. Lambda POST bodies through origin access control need a signed payload hash; check HTMX's requests pass. Done: they don't, so the origin uses a secret header instead (see Changes after approval).
+- **Cookie checks shared:** the edge's cookie verification (a CloudFront Function, ES5-style) and the Lambda's run the same tests from one source. Done: see Changes after approval.
 - **HTMX forms:** `hx-post` under `form-action 'none'` and `connect-src 'self'`, validation answers swapped in, and the `204` and refresh paths, in Chrome, Safari and Firefox.
 
 ## Starting values
@@ -185,6 +185,11 @@ On dev, on the family site: anna answers the RSVP, comes back, sees the answer a
 | `many` responses per person per form | 100 |
 | Responses per person per site | 10 a minute |
 | `text` / `textarea` default `max` | 200 / 2,000 characters |
+| `text` / `textarea` largest `max` | 1,000 / 8,000 characters |
+| Form `id` | 64 characters |
+| Field label | 200 characters |
+| `choice` / `choices` options | 50, each at most 200 characters |
+| Submit button text | 60 characters |
 
 ## Delivery
 
@@ -195,7 +200,14 @@ On dev, on the family site: anna answers the RSVP, comes back, sees the answer a
 
 ## Changes after approval
 
-None yet.
+- **The API's origin is a function URL without IAM auth, behind a secret header** (early check, 2026-11-30, on dev with throwaway resources). Origin access control signs requests to a function URL, but Lambda accepts a signed `POST` only with the body's SHA-256 in `x-amz-content-sha256`, which browsers and HTMX don't send and a CloudFront Function can't add (it never sees the body): HTMX's form-encoded `POST` got `403`, the same `POST` with the hash `200`. So the function URL's auth is `NONE`, CloudFront adds an origin custom header with a secret, and the Lambda refuses anything without it before anything else. In the check, CloudFront replaced a viewer's forged header with its own. The secret is generated at deploy and kept in Secrets Manager; the Lambda's reserved concurrency caps what direct calls to the function URL can cost.
+- **The API checks access by running the edge's own handler** (early check, 2026-11-30). `handler.js` already runs in Node, in a bare `vm` context as CloudFront runs it (the tests and the local proxy load it that way). The API loads the same file and asks it what it would do with a `GET` for the form's page with the viewer's cookies, against the same KeyValueStore: serve it, the quiet `204`, or the refresh through `auth.`. It answers the same, so R188's "as the edge would" holds by construction, with one copy of the cookie and rule checks. Nothing moves to `@passa/shared`.
+- **Render's caps and checks** (step 1, 2026-11-30). The largest `max` for `text` and `textarea`, and the caps on ids, labels, options and the button's text, are in Starting values. `label` defaults to the field's `name`. A block or field with a setting it doesn't take (a misspelt `requried`) is refused, naming what it does take, since a silently ignored setting would change what the form accepts. A form in a fragment is answered under the fragment's own path. Without a `fallback`, viewers who can't answer see "Sign in to answer", linking to the site's sign-in and back to the page.
+- **Origin, as browsers really send it** (early check, 2026-11-30, Chrome and Firefox through the local stack). The sites' `referrer-policy: no-referrer` makes Firefox send `Origin: null` on same-origin POSTs, where Chrome sends the site's origin. So a request passes R188's origin check when its `Origin` is the site's own, or when it's absent or `null` and `Sec-Fetch-Site` says `same-origin`, which only the browser sets and a sibling site's page never gets (it's `same-site`). Any other `Sec-Fetch-Site` is refused. Browsers send no `Origin` on same-origin GETs, which only read. WebKit keeps no `Secure` cookies on `http://localhost`, so it can't sign in to the local stack: it's checked on dev, over HTTPS, in step 4.
+- **Where the API lives, and what it stores** (step 2). The API is part of the edge package (`edge/src/api/`), beside the handler it runs; the local proxy and the test stack route `/_passa/api/` to it as CloudFront does. A response keeps its answers in one `answers` map beside `email` and `at`, so no field name can collide with the table's own attributes. The function reads only `*/_passa/forms.json` from the sites bucket, without `ListBucket`, so a version without forms reads as `AccessDenied` and counts as having none.
+- **No reserved concurrency yet** (step 2). Both accounts allow 10 concurrent Lambda executions, the default for new accounts, and AWS keeps at least 10 unreserved, so the API can't have a reservation capping what direct calls to its URL can cost. Its URL is never published (it's only in CloudFront's configuration), and it refuses anything without the secret first. Before production: raise the accounts' Lambda concurrency (Service Quotas), then reserve some for the API.
+- **Off until turned on** (2026-11-30, user). `siteApi.forms` in the config, false by default and overridable per stage. Off, infra deploys no site API function, secret or CloudFront behavior, the API answers nothing, and publishing refuses form blocks, saying why. The site data table and the owner tools stay, so responses already sent can be read, deleted and purged with their site. `siteApi` is where later interactions (comments) turn on too, each following the rules in the Security docs' "The site API".
+- **Form ids stay readable slugs** (2026-11-30, user). The id isn't a secret: it's in the page's source for anyone who can open the page, and the access check on every request protects the form, not the id. So the API answers an unknown form, a form no longer live and a form the viewer can't open identically (the same `204` and headers): probing ids can't tell which forms a private site has. The docs say not to put anything sensitive in an id, as for fragment paths.
 
 ## Done when
 
@@ -204,6 +216,7 @@ None yet.
   - each field type and its limits, and render refusing bad forms;
   - the three modes, including `once` under concurrent requests;
   - every refusal of R188: wrong `Origin`, no `HX-Request`, no, stale or other-site cookie, no access to the page, a form no longer live;
+  - an unknown form id answered exactly as a forbidden one;
   - answers checked against the definition, not the page;
   - the email taken from the cookie;
   - answers escaped when shown again, and CSV cells neutralised;

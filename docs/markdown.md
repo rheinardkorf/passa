@@ -108,6 +108,7 @@ renders as:
 | `mermaid` | A Mermaid diagram |
 | `fragment` | `src: [[page]]`: a fragment, loaded for viewers who can open it. See [[Fragments and sign-in]] |
 | `login` | A sign-in link, and who's signed in. See [[Fragments and sign-in]] |
+| `form` | `id`, `mode` and `fields`: a form for signed-in viewers, whose answers you read with `passa responses`. See [[Forms]] |
 
 Charts are drawn as SVG when the site is published, so they need no script:
 

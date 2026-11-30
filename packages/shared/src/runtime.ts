@@ -12,6 +12,8 @@ export const ENV = {
   tokenKey: 'PASSA_TOKEN_KEY', // KMS key ID, ARN or alias
   authSecret: 'PASSA_AUTH_SECRET',
   edgeStore: 'PASSA_EDGE_STORE', // KeyValueStore ARN
+  siteDataTable: 'PASSA_SITE_DATA_TABLE', // the site API's (M8): responses to forms
+  originSecret: 'PASSA_ORIGIN_SECRET', // the site API's: the secret CloudFront sends it, as a Secrets Manager ARN
   configurationSet: 'PASSA_SES_CONFIGURATION_SET', // optional: reports bounces and complaints
   malwareScan: 'PASSA_MALWARE_SCAN', // "1" when GuardDuty scans the buckets
   cardsFunction: 'PASSA_CARDS_FUNCTION', // optional: draws the social cards a publish had no time for
@@ -29,6 +31,7 @@ export type RuntimeEnv = {
   tokenKey: string;
   authSecret: string;
   edgeStore: string;
+  siteDataTable?: string;
   configurationSet?: string;
   malwareScan: boolean;
   cardsFunction?: string;
@@ -37,7 +40,7 @@ export type RuntimeEnv = {
 
 // The config the CDK stacks wrote, already validated against the schema at
 // deploy time (loadConfigFile), so functions don't carry the schema library.
-function readConfig(json: string): Config {
+export function readConfig(json: string): Config {
   const config: unknown = JSON.parse(json);
   if (!config || typeof config !== 'object' || typeof (config as Config).domain !== 'string' || !Array.isArray((config as Config).cdnAllowlist)) {
     throw new Error(`${ENV.config} isn't a Passa config`);
@@ -54,6 +57,7 @@ export function runtimeEnv(env: Record<string, string | undefined> = process.env
   const configurationSet = env[ENV.configurationSet];
   const cardsFunction = env[ENV.cardsFunction];
   const mailFunction = env[ENV.mailFunction];
+  const siteDataTable = env[ENV.siteDataTable];
   return {
     config: readConfig(get(ENV.config)),
     tables: { main: get(ENV.table), events: get(ENV.eventsTable) },
@@ -61,6 +65,7 @@ export function runtimeEnv(env: Record<string, string | undefined> = process.env
     tokenKey: get(ENV.tokenKey),
     authSecret: get(ENV.authSecret),
     edgeStore: get(ENV.edgeStore),
+    ...(siteDataTable ? { siteDataTable } : {}),
     ...(configurationSet ? { configurationSet } : {}),
     malwareScan: env[ENV.malwareScan] === '1',
     ...(cardsFunction ? { cardsFunction } : {}),

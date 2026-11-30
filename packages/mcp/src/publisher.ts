@@ -25,6 +25,7 @@ import {
   type Rule,
   type Site,
   type SiteDetails,
+  type SiteData,
   type SiteFiles,
   siteDomain,
   type Store,
@@ -42,7 +43,7 @@ import {
   type UploadSync,
   type Version,
 } from '@passa/shared';
-import { type Card, CARD_HEIGHT, CARD_WIDTH, cardFont, DEFAULT_CARD_FONTS, drawCard, isSource, REFUSING, render, RULES_FILE, rulesFile } from '@passa/render';
+import { type Card, CARD_HEIGHT, CARD_WIDTH, cardFont, DEFAULT_CARD_FONTS, drawCard, type FormDefinition, FORMS_FILE, formsFile, isSource, REFUSING, render, RULES_FILE, rulesFile } from '@passa/render';
 import { cardHash, type CheckedFile, checkContent, checkManifest, type InputFile, PublishRefused } from './checks.ts';
 import { inviteEmail } from './invite.ts';
 
@@ -70,6 +71,9 @@ export type Deps = {
   drawCardsLater?: (siteId: string, versionId: string) => Promise<void>;
   // Sends sharing invites (M5 R130), in the background in AWS (R145).
   mailer?: MailProvider;
+  // Responses to sites' forms (M8): read and deleted by owners, and deleted
+  // with their site.
+  siteData?: SiteData;
 };
 
 // The social cards a version's pages name, and the fonts they're drawn with
@@ -94,6 +98,8 @@ const DAY_S = 86_400;
 const SHARE_DAYS = 90;
 const MAX_GRANT_MS = 366 * DAY_S * 1000;
 const MEMBERS_PAGE = 100;
+// Responses per page of list_responses (M8 R190).
+const RESPONSES_PAGE = 100;
 const BAD_CURSOR = 'That cursor doesn\'t match this list. Call again without it to start from the beginning.';
 const PARALLEL = 16;
 // Copies within S3 move no data through the function, so more run at once,
@@ -345,6 +351,12 @@ export class Publisher {
       return { path: f.path, content: Buffer.from(bytes ?? new Uint8Array()).toString('utf8') };
     }));
     const result = this.#renderSources(site, rules, authored, sources);
+    // Forms only where the deployment takes them, or their pages would show
+    // a form that never loads.
+    if (result.forms && !this.#d.config.siteApi?.forms) {
+      const pages = [...new Set(result.forms.map((f) => f.source ?? f.page))];
+      throw new PublishRefused([`${pages.join(', ')} ${pages.length === 1 ? 'has a form' : 'have forms'}, but forms aren't turned on for this Passa. Remove the form blocks, or ask its admins to turn on forms (siteApi.forms in its config).`]);
+    }
     const refusing = result.problems.filter((p) => REFUSING.has(p.kind) && !(p.kind === 'access-private-made-public' && confirmPublic));
     if (refusing.length) {
       throw new PublishRefused(refusing.map((p) => p.kind === 'access-private-made-public'
@@ -360,6 +372,8 @@ export class Publisher {
       ...result.pages.map((p) => ({ path: p.path, content: encode(p.html), from: p.from, fragment: p.fragment === true })),
       ...(result.feed ? [{ path: 'feed.xml', content: encode(result.feed), from: null }] : []),
       { path: RULES_FILE, content: encode(rulesFile(fileRules ?? rules)), from: null },
+      // The forms' definitions (M8 R183), which the site API reads; never served.
+      ...(result.forms ? [{ path: FORMS_FILE, content: encode(formsFile(result.forms)), from: null }] : []),
     ];
     const fromOf = new Map(outputs.map((o) => [o.path, o.from]));
     const fragments = new Set(outputs.filter((o) => 'fragment' in o && o.fragment).map((o) => o.path));
@@ -1004,6 +1018,72 @@ export class Publisher {
     };
   }
 
+  // The forms of the site's live version (M8 R187), from its FORMS_FILE.
+  async #liveForms(site: Site): Promise<FormDefinition[]> {
+    try {
+      const file = await this.#d.files.getVersionFile(site.id, site.current, FORMS_FILE);
+      return (JSON.parse(Buffer.from(file).toString('utf8')) as { forms?: FormDefinition[] }).forms ?? [];
+    } catch (err) {
+      if ((err as { name?: string }).name === 'NoSuchKey') return [];
+      throw err;
+    }
+  }
+
+  #siteData(): SiteData {
+    if (!this.#d.siteData) throw new ToolError('Forms aren\'t set up on this Passa.');
+    return this.#d.siteData;
+  }
+
+  // M8 R190: the site's forms, live or with responses: each one's mode, page
+  // and fields while it's live, and how many responses it has.
+  async listForms(caller: Caller, input: { siteId: string }) {
+    const site = await this.#ownSite(caller, input.siteId);
+    const [live, counts] = await Promise.all([this.#liveForms(site), this.#siteData().forms(site.id)]);
+    const ids = [...new Set([...live.map((f) => f.id), ...counts.map((c) => c.form)])].sort();
+    return {
+      site_id: site.id,
+      forms: ids.map((id) => {
+        const form = live.find((f) => f.id === id);
+        const count = counts.find((c) => c.form === id);
+        return {
+          id,
+          live: !!form,
+          responses: count?.responses ?? 0,
+          ...(count ? { first_response_at: count.since } : {}),
+          ...(form ? { mode: form.mode, page: form.page, url: this.#url(site) + form.page.slice(1), fields: form.fields.map((f) => ({ name: f.name, type: f.type, label: f.label })) } : {}),
+        };
+      }),
+    };
+  }
+
+  // M8 R190: a form's responses, a page at a time, with the fields to show
+  // them by: the live form's, then any older responses still carry.
+  async listResponses(caller: Caller, input: { siteId: string; form: string; limit?: number; cursor?: string }) {
+    const site = await this.#ownSite(caller, input.siteId);
+    const [live, page] = await Promise.all([
+      this.#liveForms(site),
+      this.#page(() => this.#siteData().responses(site.id, input.form, { limit: input.limit ?? RESPONSES_PAGE, ...(input.cursor ? { cursor: input.cursor } : {}) })),
+    ]);
+    const known = live.find((f) => f.id === input.form)?.fields.map((f) => f.name) ?? [];
+    const fields = [...known, ...[...new Set(page.items.flatMap((r) => Object.keys(r.answers)))].filter((n) => !known.includes(n)).sort()];
+    return {
+      site_id: site.id,
+      form: input.form,
+      fields,
+      responses: page.items.map((r) => ({ email: r.email, at: r.at, answers: r.answers })),
+      ...(page.cursor ? { next_cursor: page.cursor } : {}),
+    };
+  }
+
+  // M8 R190: one person's responses to a form (on request, as personal data),
+  // or every response to it.
+  async deleteResponses(caller: Caller, input: { siteId: string; form: string; email?: string }) {
+    const site = await this.#ownSite(caller, input.siteId);
+    const email = input.email?.trim().toLowerCase();
+    const removed = await this.#siteData().deleteResponses(site.id, input.form, email);
+    return { site_id: site.id, form: input.form, ...(email ? { email } : {}), removed };
+  }
+
   // Every share across the caller's sites, soonest end first, so forgotten
   // ones are easy to find (M6 R165).
   async listShares(caller: Caller, input: { endingWithinDays?: number; siteId?: string; limit?: number; cursor?: string }) {
@@ -1144,6 +1224,8 @@ export class Publisher {
     for (const { name } of await this.#d.store.namesOf(siteId)) await this.#d.edge.removeName(name);
     for (const domain of site?.domains ?? []) await this.#d.edge.removeDomain(domain);
     await this.#d.files.deleteSite(siteId);
+    // R191: what viewers sent its forms goes with it.
+    await this.#d.siteData?.deleteSite(siteId);
     await this.#d.store.deleteSiteRecords(siteId);
   }
 

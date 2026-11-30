@@ -274,3 +274,51 @@ export function parseRules(values: { public?: boolean; private?: boolean; rule?:
     return { path: r.slice(0, at), access: access === 'private' ? 'private' : access.split(',').map((a) => a.trim()).filter(Boolean) };
   });
 }
+
+// Forms and their responses (M8 R190), for the site's owner.
+export type FormInfo = {
+  id: string; live: boolean; responses: number; first_response_at?: string;
+  mode?: 'once' | 'edit' | 'many'; page?: string; url?: string; fields?: { name: string; type: string; label: string }[];
+};
+export const listForms = (target: Target, options: CallOptions = {}) =>
+  callTool<{ site_id: string; forms: FormInfo[] }>(target.server, 'list_forms', { site_id: target.siteId }, options);
+
+export type FormResponse = { email: string; at: string; answers: Record<string, unknown> };
+// Every page of a form's responses.
+export async function listResponses(target: Target, form: string, options: CallOptions = {}) {
+  const responses: FormResponse[] = [];
+  const fields: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await callTool<{ fields: string[]; responses: FormResponse[]; next_cursor?: string }>(target.server, 'list_responses', {
+      site_id: target.siteId, form, ...(cursor ? { cursor } : {}),
+    }, options);
+    responses.push(...page.responses);
+    for (const f of page.fields) if (!fields.includes(f)) fields.push(f);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return { form, fields, responses };
+}
+
+export async function deleteResponses(target: Target, form: string, options: CallOptions & { email?: string; ask: Ask }) {
+  const email = options.email?.trim().toLowerCase();
+  const question = email ? `Delete every response ${email} sent to ${form} on ${target.siteId}? This can't be undone.` : `Delete every response to ${form} on ${target.siteId}? This can't be undone.`;
+  if (!(await options.ask(question))) throw new Error('Nothing was deleted.');
+  return callTool<{ form: string; email?: string; removed: number }>(target.server, 'delete_responses', { site_id: target.siteId, form, ...(email ? { email } : {}) }, options);
+}
+
+// A value as one cell: lists joined, true and false as written.
+export const answerText = (value: unknown): string => (value === undefined || value === null ? '' : Array.isArray(value) ? value.join('; ') : String(value));
+
+// CSV for spreadsheets (R190): one row per response, a column per field.
+// Text that a spreadsheet would run as a formula (=, +, -, @, tab, return
+// first) gets a ' in front; numbers stay numbers.
+export function responsesCsv(r: { fields: string[]; responses: FormResponse[] }): string {
+  const cell = (value: unknown) => {
+    let text = answerText(value);
+    if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  const rows = [['email', 'at', ...r.fields], ...r.responses.map((x) => [x.email, x.at, ...r.fields.map((f) => x.answers[f])])];
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}

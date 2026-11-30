@@ -9,7 +9,7 @@ import { CloudFrontKeyValueStoreClient } from '@aws-sdk/client-cloudfront-keyval
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { Events, runtimeEnv, SiteFiles, Store } from '@passa/shared';
+import { Events, runtimeEnv, SiteData, SiteFiles, Store } from '@passa/shared';
 import { KvsEdgeStore } from '@passa/shared/kvs';
 import type { DynamoDBStreamEvent } from 'aws-lambda';
 import { type Deps, Publisher } from './publisher.ts';
@@ -51,6 +51,7 @@ export async function handler(event: DynamoDBStreamEvent): Promise<void> {
       files: new SiteFiles(new S3Client({}), env.buckets),
       edge: new KvsEdgeStore(new CloudFrontKeyValueStoreClient({}), env.edgeStore),
       config: env.config,
+      ...(env.siteDataTable ? { siteData: new SiteData(db, env.siteDataTable) } : {}),
     };
   }
   await purgeExpired(deps, expiredPurges(event));

@@ -23,6 +23,7 @@ const cursor = z.string().max(64).optional().describe('next_cursor from the prev
 // Members and shares page by their last key, which holds emails and paths.
 const keyCursor = z.string().max(2048).optional().describe('next_cursor from the previous call, to get the next page');
 const email = z.email().max(254);
+const formId = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/).describe('The form\'s id, from its form block (list_forms lists them)');
 const startsAt = z.iso.datetime({ offset: true }).optional();
 
 const inlineFile = z.strictObject({
@@ -134,6 +135,18 @@ const schemas = {
     limit: limit('members', 100),
     cursor: keyCursor,
   }),
+  list_forms: z.strictObject({ site_id: siteId }),
+  list_responses: z.strictObject({
+    site_id: siteId,
+    form: formId,
+    limit: limit('responses', 100),
+    cursor: keyCursor,
+  }),
+  delete_responses: z.strictObject({
+    site_id: siteId,
+    form: formId,
+    email: email.optional().describe('Only this person\'s responses; without it, every response to the form'),
+  }),
   list_shares: z.strictObject({
     site_id: siteId.optional().describe('Only this site\'s shares; without it, every site\'s'),
     ending_within_days: z.number().int().min(1).max(366).optional().describe('Only shares ending within this many days'),
@@ -227,6 +240,9 @@ function descriptions({ limits, lifetimes, deleteGraceDays, nameHoldDays, retent
       + 'Before adding, read the email back to the person: confirm_member must be true.',
     remove_member: 'Remove someone from one tier of a site, or with no tier, from every tier. Their next request is refused; everyone else keeps their access.',
     list_members: 'List a site\'s members, a page at a time: each email, tier, when they were added, begin and end, and when they last used it. If next_cursor is returned, pass it as cursor for the next page.',
+    list_forms: 'List a site\'s forms: those in its current version (live), with their mode, page and fields, and any others that still have responses. Each has its number of responses. Forms are ```form blocks in a Markdown site\'s pages; signed-in viewers who can open the page answer them.',
+    list_responses: 'List the responses to one of a site\'s forms, a page at a time: each person\'s email, when they sent it, and their answers, with the form\'s fields in order. Responses are personal data: show them only to the site\'s owner. If next_cursor is returned, pass it as cursor for the next page.',
+    delete_responses: 'Delete responses to one of a site\'s forms: one person\'s (email), for instance when they ask, or every response to the form. This can\'t be undone. Check with the person first.',
     list_shares: 'List every share across your sites, soonest end first: site, path, email, when it was shared, begins and ends, and when it was last used, so forgotten or unused shares are easy to find and remove with unshare. '
       + 'ending_within_days narrows it to shares ending soon. If next_cursor is returned, pass it as cursor for the next page.',
     get_site: `Get a site's details, its versions newest first, and the files of one version with their sizes and SHA-256 hashes, but not their contents. On a Markdown site, sources have role source, and pages made from them have role rendered and rendered_from; _passa/access.yml is a read-only copy of the rules, for folders taken out of Passa. Use get_files to read files. If next_cursor is returned, pass it as cursor for older versions. ${kept}`,
@@ -364,6 +380,19 @@ export function createServer(deps: Deps, caller: Caller, log: Log): McpServer {
   tool('list_members', describe.list_members, { readOnlyHint: true }, schemas.list_members, async (i) => ({
     result: await publisher.listMembers(caller, { siteId: i.site_id, limit: i.limit, ...(i.tier ? { tier: i.tier } : {}), ...(i.cursor ? { cursor: i.cursor } : {}) }),
   }));
+
+  tool('list_forms', describe.list_forms, { readOnlyHint: true }, schemas.list_forms, async (i) => ({
+    result: await publisher.listForms(caller, { siteId: i.site_id }),
+  }));
+
+  tool('list_responses', describe.list_responses, { readOnlyHint: true }, schemas.list_responses, async (i) => ({
+    result: await publisher.listResponses(caller, { siteId: i.site_id, form: i.form, limit: i.limit, ...(i.cursor ? { cursor: i.cursor } : {}) }),
+  }));
+
+  tool('delete_responses', describe.delete_responses, { destructiveHint: true, idempotentHint: true }, schemas.delete_responses, async (i) => {
+    const r = await publisher.deleteResponses(caller, { siteId: i.site_id, form: i.form, ...(i.email ? { email: i.email } : {}) });
+    return { result: r, siteId: r.site_id, detail: `deleted ${r.removed} response${r.removed === 1 ? '' : 's'} to ${r.form}${r.email ? ` from ${r.email}` : ''}` };
+  });
 
   tool('list_shares', describe.list_shares, { readOnlyHint: true }, schemas.list_shares, async (i) => ({
     result: await publisher.listShares(caller, {

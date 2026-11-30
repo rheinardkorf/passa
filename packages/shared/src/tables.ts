@@ -52,6 +52,20 @@ export const eventsTable = (TableName: string): CreateTableCommandInput => ({
   ],
 });
 
+// Site data (M8, site-data.ts): responses to forms, apart from Passa's records.
+export const siteDataTable = (TableName: string): CreateTableCommandInput => ({
+  TableName,
+  BillingMode: 'PAY_PER_REQUEST',
+  AttributeDefinitions: [
+    { AttributeName: 'pk', AttributeType: 'S' },
+    { AttributeName: 'sk', AttributeType: 'S' },
+  ],
+  KeySchema: [
+    { AttributeName: 'pk', KeyType: 'HASH' },
+    { AttributeName: 'sk', KeyType: 'RANGE' },
+  ],
+});
+
 // Local stand-in for the edge KeyValueStore (see TableEdgeStore).
 export const edgeTable = (TableName: string): CreateTableCommandInput => ({
   TableName,
@@ -60,8 +74,8 @@ export const edgeTable = (TableName: string): CreateTableCommandInput => ({
   KeySchema: [{ AttributeName: 'key', KeyType: 'HASH' }],
 });
 
-export async function createTables(client: DynamoDBClient, names: { main: string; events: string; edge?: string }): Promise<void> {
-  const inputs = [mainTable(names.main), eventsTable(names.events), ...(names.edge ? [edgeTable(names.edge)] : [])];
+export async function createTables(client: DynamoDBClient, names: { main: string; events: string; edge?: string; siteData?: string }): Promise<void> {
+  const inputs = [mainTable(names.main), eventsTable(names.events), ...(names.edge ? [edgeTable(names.edge)] : []), ...(names.siteData ? [siteDataTable(names.siteData)] : [])];
   for (const input of inputs) {
     try {
       await client.send(new CreateTableCommand(input));
