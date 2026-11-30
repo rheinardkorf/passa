@@ -45,9 +45,9 @@ Layouts are [Mustache](https://mustache.github.io/mustache.5.html) templates: pl
 
 Every layout gets the page (`title`, `content`, `date`, `tags`, `toc`, …), lists of pages (`pages`, `recent`, `related`, `prev` and `next`, `backlinks`), and the site's settings (`site.title`, `nav`, …). Lists only ever include pages the visitor is allowed to see.
 
-## Fragments, sign-in and links readers can't follow
+## Fragments, sign-in, forms and links readers can't follow
 
-A layout of your own has to load HTMX for [[Fragments and sign-in]] to work. Layouts get `htmx`, the address of Passa's copy, only on pages that embed a fragment or have a login block. Put this once, near the end of `<body>`, and never load HTMX any other way:
+A layout of your own has to load HTMX for [[Fragments and sign-in]] and [[Forms]] to work. Layouts get `htmx`, the address of Passa's copy, only on pages that embed a fragment or have a login block or a form. Put this once, near the end of `<body>`, and never load HTMX any other way:
 
 ```html
 {{#htmx}}<script src="{{htmx}}"></script>{{/htmx}}
@@ -60,14 +60,19 @@ The blocks use these classes, plus any `class` the page gives them:
 | `.passa-embed` | A fragment's place on the page, holding its fallback until it loads |
 | `.passa-fragment` | The fragment, once loaded, inside its `.passa-embed` |
 | `.passa-login` | A login block, holding `a.passa-login-link`, or once signed in `span.passa-login-who` |
+| `.w-form` | A form's place on the page, holding its fallback until the form loads |
+| `.w-form-form` | The form: a `.w-form-field` for each field (plus `.w-form-text`, `.w-form-number` and so on, by type), a `label`, or a `fieldset` and `legend` for choices, and `button.w-form-submit` |
+| `.w-form-problem` | Why an answer was refused, beside its field (the field gets `aria-invalid`), or above the form for the whole form |
+| `.w-form-thanks` | Shown after sending: the form's `thanks` |
+| `.w-form-answered` | A `once` form already answered: "You've answered this", and a `dl.w-form-answers` |
 
-Style a fragment from the embedding page's CSS, by the class the page gives its block (`.family-cards .passa-fragment ul`), so it fits wherever it lands. Fragments never use a layout.
+Forms' markup is Passa's own, the same on every site: style it by these classes. Style a fragment from the embedding page's CSS, by the class the page gives its block (`.family-cards .passa-fragment ul`), so it fits wherever it lands. Fragments never use a layout.
 
 Links to pages that aren't public carry a `data-passa-rule` attribute, so a theme can style or hide links some readers can't follow. Hiding them doesn't protect anything: the pages themselves are checked on every request.
 
 ## Rules
 
-- Pages are served with a strict Content Security Policy: scripts, styles and fonts come from the site or a few public CDNs, images from the site itself, and pages can make requests only to their own site (as fragments do).
+- Pages are served with a strict Content Security Policy: scripts, styles and fonts come from the site or a few public CDNs, images from the site itself, and pages can make requests only to their own site (as fragments and forms do).
 - Every layout is a complete HTML document, and works at phone width.
 - Support light and dark colour schemes.
 

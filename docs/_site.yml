@@ -13,6 +13,7 @@ nav:
       - { title: Access, url: /access/ }
       - { title: Membership, url: /membership/ }
       - { title: Fragments and sign-in, url: /fragments/ }
+      - { title: Forms, url: /forms/ }
       - { title: Sharing, url: /sharing/ }
       - { title: Themes, url: /themes/ }
       - { title: Social cards, url: /social-cards/ }

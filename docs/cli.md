@@ -69,6 +69,9 @@ There's no default server: you always name the deployment you sign in to.
 | `passa members add <site> <email> <tier>` | Adds an email to a tier, such as `gold`, and sends them an invite; `--from`, `--expires` and `--for` as for `share`, and without an end it lasts until removed |
 | `passa members remove <site> <email>` | Removes them from every tier, or `--tier gold` from one, from their next request |
 | `passa members list <site>` | The site's members, their tiers, dates and when they last used it; `--tier gold` for one tier |
+| `passa forms <site>` | The site's forms, each with its mode, page and number of responses. See [[Forms]] |
+| `passa responses <site> <form>` | A form's responses; `--csv` as a spreadsheet |
+| `passa responses delete <site> <form>` | Deletes every response to the form, or `--email <email>` one person's |
 | `passa name <site> <name>` | Gives a site a name; `--none` removes it |
 | `passa rollback <site> [version]` | Restores a version; by default, the one before the current one |
 | `passa delete <site> [--now]` | Deletes a site, after a grace period or at once |
@@ -77,7 +80,7 @@ There's no default server: you always name the deployment you sign in to.
 
 `sync` only uploads files that changed, and draws the social cards for the site's public pages first, so Passa needn't. `--base` refuses the sync if the site has changed since the folder was last synced or pulled; `--no-cards` skips drawing cards.
 
-Anything that would make something public asks first, as do sharing, removing files and deleting. In scripts, `--confirm-public` answers for anything that would make something public, and nothing else does; `--yes` answers the others. `--json` prints the server's reply as it is.
+Anything that would make something public asks first, as do sharing, removing files, deleting responses and deleting. In scripts, `--confirm-public` answers for anything that would make something public, and nothing else does; `--yes` answers the others. `--json` prints the server's reply as it is.
 
 ## More than one deployment
 

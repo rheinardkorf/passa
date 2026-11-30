@@ -31,6 +31,7 @@ Connected apps are listed at `auth.` on your deployment's domain, where you can 
 | `list_access` | A site's rules, its tiers and who it's shared with; with `email`, what one person opens and why |
 | `add_member`, `remove_member`, `list_members` | Adds an email to a tier (such as `gold`), sending an invite, removes them, or lists a site's members. See [[Membership]] |
 | `list_shares` | Every share across your sites, soonest end first, with when each was last used |
+| `list_forms`, `list_responses`, `delete_responses` | A site's forms and how many responses each has, the responses themselves, or deleting one person's or all of a form's. See [[Forms]] |
 | `set_name` | Gives a site a name, which becomes its address |
 | `rollback` | Makes an earlier version current again |
 | `delete` | Deletes a site |

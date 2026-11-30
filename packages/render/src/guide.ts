@@ -93,13 +93,15 @@ Put the full archive (\`pages\`, \`years\`) on the home, archive or tag pages, n
 
 To match your theme, use \`theme: 'base'\` with \`themeVariables\` (for example \`{ primaryColor, primaryTextColor, lineColor, fontFamily }\`), and pick values by \`matchMedia('(prefers-color-scheme: dark)')\`.
 
-**Fragments and sign-in.** \`htmx\` is the URL of Passa's copy of HTMX when the page embeds a fragment or has a login block. Include this once, near the end of \`<body>\`, and never load HTMX any other way:
+**Fragments, sign-in and forms.** \`htmx\` is the URL of Passa's copy of HTMX when the page embeds a fragment or has a login block or a form. Include this once, near the end of \`<body>\`, and never load HTMX any other way:
 
 \`\`\`html
 {{#htmx}}<script src="{{htmx}}"></script>{{/htmx}}
 \`\`\`
 
 A page with \`fragment: true\` never uses a layout: it's its content in a \`div.passa-fragment\`, which replaces the fallback inside the \`div.passa-embed\` on the page that embeds it. The embed keeps the block's \`class\`, so style by it (\`.family-cards .passa-fragment ul\`) from the embedding page's CSS, and a fragment fits wherever it lands.
+
+A form's markup is Passa's, loaded into its \`div.w-form\` once the page does, and the same on every site, so style it by class: \`form.w-form-form\` holds a \`.w-form-field\` per field (also \`.w-form-<type>\`: a \`label\` and \`input\`, \`textarea\`, or for \`choice\` and \`choices\` a \`fieldset\` with a \`legend\` and a \`label\` around each \`input\`), then \`button.w-form-submit\`. A refused answer comes back with \`p.w-form-problem\` beside its field, which gets \`aria-invalid\`, or above the fields. After sending: \`div.w-form-thanks\`. A \`once\` form already answered: \`div.w-form-answered\` with \`dl.w-form-answers\`.
 
 ## What \`content\` contains
 
@@ -134,6 +136,7 @@ A fenced block whose name is a widget renders through a template instead of show
 | \`timeline\` | one \`when: what\` per line | \`ol.w-timeline > li > span.w-when + span.w-what\` |
 | \`mermaid\` | a Mermaid diagram | \`pre.mermaid\` (becomes an SVG in the browser; see Diagrams) |
 | \`login\` | optional \`show_user\` (true or false, the default), \`label\` (the link's text, "Sign in" by default) and \`class\` | \`div.passa-login\` plus its \`class\`, holding \`a.passa-login-link\`; for viewers signed in to the site, its content becomes \`span.passa-login-who\`: "Signed in as" and their email with \`show_user: true\`, else empty. A theme can't replace it |
+| \`form\` | \`id\`, \`mode\` (\`once\`, \`edit\` or \`many\`), \`fields\` (each \`name\`, \`type\`: text, textarea, number, choice, choices, checkbox or date, \`label\`, \`required\` and its limits), optional \`submit\`, \`thanks\` and \`fallback\` (Markdown) | \`div.w-form\` holding the fallback (a sign-in link by default), which becomes the form for viewers signed in who can open the page (see Fragments, sign-in and forms). A theme can't replace it |
 | \`fragment\` | \`src: [[page]]\` (a page with \`fragment: true\`), optional \`trigger\` (\`load\`, \`revealed\` or \`click\`), \`fallback\` (Markdown) and \`class\` (class names for your CSS) | \`div.passa-embed\` plus its \`class\`, holding the fallback, which becomes the fragment's \`div.passa-fragment\` for viewers who can open it (see Fragments and sign-in). A theme can't replace it |
 
 **Charts** are drawn as SVG when the site is published: no script, and they work in feeds.
