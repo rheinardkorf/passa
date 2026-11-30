@@ -396,12 +396,20 @@ describe.each([['source', async () => loadHandler()], ['minified build', loadMin
     });
 
     it('serves Passa\'s HTMX from outside every site, to anyone, at the path render names (R173)', async () => {
-      expect(HTMX).toBe('/_passa/htmx-4.0.0.min.js');
+      expect(HTMX).toBe('/_passa/htmx-4.0.1.min.js');
       const result = await run(request(HTMX, { query: { v: '1' }, cookie: cookie() }));
       expect(result).toMatchObject({ uri: HTMX, querystring: {}, cookies: {}, headers: { 'x-passa-tier': { value: 'public' } } });
       expect(await rewrite(request(HTMX, { host: 'cv.example.com' }))).toBe(HTMX);
       // Nothing else under /_passa/ is served.
-      for (const other of ['/_passa/htmx.js', '/_passa/htmx-4.0.1.min.js', '/_passa/not-found.txt']) expect((await response(request(other))).statusCode).toBe(404);
+      for (const other of ['/_passa/htmx.js', '/_passa/htmx-4.0.min.js', '/_passa/htmx-4.0.1.js', '/_passa/htmx-../x.min.js', '/_passa/not-found.txt']) expect((await response(request(other))).statusCode).toBe(404);
+    });
+
+    it('still serves the HTMX older pages name, after an upgrade', async () => {
+      // Pages rendered before an upgrade name the version they were rendered
+      // with; deploys keep old copies, so the edge must keep serving them.
+      const older = '/_passa/htmx-4.0.0.min.js';
+      expect(await run(request(older, { cookie: cookie() }))).toMatchObject({ uri: older, querystring: {}, cookies: {}, headers: { 'x-passa-tier': { value: 'public' } } });
+      expect(await rewrite(request(older, { host: 'cv.example.com' }))).toBe(older);
     });
 
     it('answers a refused HTMX request with an empty 204, never sign-in (R174)', async () => {
