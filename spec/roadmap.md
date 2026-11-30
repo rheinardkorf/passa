@@ -30,6 +30,24 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | [Not-found pages](iterations/not-found-pages.md) | Draft: a site's own 404 page, through one miss handler that AWS, self-hosted and `passa serve` all call |
 | [Redirects](iterations/redirects.md) | Draft, after not-found pages: old paths to new ones, from front matter and `_site.yml`, on misses only |
 
+## Fixes to make
+
+Bugs found in use, small enough to need no spec.
+
+### Custom domains: an apex pointer counts as set while it points elsewhere
+
+Found 2026-11-19, moving an old domain from Netlify to a Passa site. `pending()` (`packages/admin/src/dns.ts`) checks a CNAME's target, but takes an apex's A/ALIAS pointer as set if the name resolves to any address at all. A domain still pointing at its old host therefore:
+
+- never shows its pointer in `passa admin domain add`, which lists only missing records for DNS outside Route 53;
+- gets a ✓ for it in `passa admin domain status`;
+- reports Live while it still serves the old site.
+
+The fix:
+
+1. An A/ALIAS pointer counts only if its addresses overlap the CloudFront endpoint's, or reverse-resolve to `*.cloudfront.net`. Otherwise it's reported with what it resolves to now and what to change.
+2. For DNS outside Route 53, `domain add` prints every record once, marking those already right, not only the missing ones.
+3. Tests: an apex resolving elsewhere, resolving correctly, and a CloudFront address found by reverse lookup.
+
 ## Later
 
 ### Lean dependencies
