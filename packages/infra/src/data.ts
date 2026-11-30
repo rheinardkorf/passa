@@ -122,6 +122,9 @@ export class DataStack extends Stack {
     this.tokenKeyAlias = this.tokenKey.addAlias(`alias/${prefix}-tokens`);
 
     this.legacyAuthSecret = new Secret(this, 'AuthSecret', { secretName: `${prefix}-auth`, description: 'Cookie keys for auth. and the edge (moved to Parameter Store)', removalPolicy });
+    // services and sites imported its ARN until Parameter Store; CloudFormation
+    // won't drop an export still imported, so it stays until they've deployed.
+    this.exportValue(this.legacyAuthSecret.secretArn);
     this.authParameter = authParameter(props.stage);
     this.originParameter = originParameter(props.stage);
     this.edgeStore = new KeyValueStore(this, 'EdgeStore', { keyValueStoreName: `${prefix}-edge` });
