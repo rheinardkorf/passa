@@ -508,3 +508,53 @@ describe('viewing a public site (M2)', () => {
     expect((await get(site.site_id, '/')).status).toBe(302);
   });
 });
+
+describe('forms (M8)', () => {
+  it('loads and answers a form through the site API, as the edge checks its page, and refuses everyone else quietly', async () => {
+    const text = (path: string, body: string) => ({ path, content: new TextEncoder().encode(body) });
+    const site = await publisher.publish(alice, {
+      title: 'Lunch',
+      content: { files: [
+        text('_site.yml', 'title: Lunch\ntiers: [family]\naccess:\n  /: [public]\n  /family/: [family]\n'),
+        text('index.md', '# Home\n'),
+        text('family/lunch.md', '# Lunch\n\n```form\nid: lunch\nmode: edit\nthanks: See you there.\nfields:\n  - { name: guests, type: number, min: 0, max: 6, required: true }\n```\n'),
+      ] },
+      confirmPublic: true,
+    });
+    await publisher.setName(alice, { siteId: site.site_id, name: 'lunch-site' });
+    const host = `lunch-site.localhost:${port}`;
+    const origin = `http://${host}`;
+    const cookie = await signIn(site.site_id);
+    const api = (init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => send(host, '/_passa/api/forms/lunch', {
+      ...init, headers: { 'hx-request': 'true', 'hx-current-url': `${origin}/family/lunch/`, ...init.headers },
+    });
+
+    const page = await send(host, '/family/lunch/', { headers: { cookie } });
+    expect(page.body).toContain('<div class="w-form" hx-get="/_passa/api/forms/lunch"');
+    expect(page.body).toMatch(/<script src="\/_passa\/htmx-[\d.]+\.min\.js"><\/script>/);
+
+    const loaded = await api({ headers: { cookie } });
+    expect([loaded.status, loaded.headers['cache-control'], loaded.headers['content-type']]).toEqual([200, 'no-store', 'text/html; charset=utf-8']);
+    expect(loaded.headers['content-security-policy']).toBeDefined();
+    expect(loaded.body).toContain('name="guests" min="0" max="6" step="1" required');
+
+    const form = { 'content-type': 'application/x-www-form-urlencoded', origin, cookie };
+    const bad = await api({ method: 'POST', headers: form, body: 'guests=9' });
+    expect([bad.status, bad.body.includes('Enter 6 or less.')]).toEqual([422, true]);
+    const sent = await api({ method: 'POST', headers: form, body: 'guests=2' });
+    expect([sent.status, sent.body]).toEqual([200, '<div class="w-form-thanks"><p>See you there.</p>\n</div>']);
+    expect(await env.siteData.response(site.site_id, 'lunch', 'owner@example.com')).toMatchObject({ answers: { guests: 2 } });
+    expect((await api({ headers: { cookie } })).body).toContain('value="2"');
+
+    // Strangers, other origins, and requests without HTMX's header: nothing, alike.
+    const refusals = await Promise.all([
+      api(),
+      api({ method: 'POST', headers: { ...form, origin: 'http://other-site.localhost' }, body: 'guests=3' }),
+      api({ method: 'POST', headers: { ...form, cookie: '' }, body: 'guests=3' }),
+      send(host, '/_passa/api/forms/lunch', { headers: { cookie } }),
+      api({ headers: { cookie }, method: 'GET' }).then(() => send(host, '/_passa/api/forms/unknown', { headers: { 'hx-request': 'true', cookie } })),
+    ]);
+    for (const r of refusals) expect([r.status, r.body, r.headers['cache-control']]).toEqual([204, '', 'no-store']);
+    expect(await env.siteData.response(site.site_id, 'lunch', 'owner@example.com')).toMatchObject({ answers: { guests: 2 } });
+  });
+});

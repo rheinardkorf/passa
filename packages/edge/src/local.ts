@@ -19,11 +19,13 @@ import {
   OidcStore,
   senderDomain,
   signingKeyKey,
+  SiteData,
   SiteFiles,
   Store,
   TableEdgeStore,
 } from '@passa/shared';
 import { loadConfigFile } from '@passa/shared/config-file';
+import { siteApi } from './api/site-api.ts';
 import { startProxy } from './proxy.ts';
 
 const PORT = Number(process.env.PASSA_LOCAL_PORT ?? 8080);
@@ -32,7 +34,7 @@ const aws = {
   region: 'ap-southeast-2',
   credentials: { accessKeyId: 'local', secretAccessKey: 'local' },
 };
-const tables = { main: 'passa-local', events: 'passa-local-events', edge: 'passa-local-edge' };
+const tables = { main: 'passa-local', events: 'passa-local-events', edge: 'passa-local-edge', siteData: 'passa-local-site-data' };
 const buckets = { sites: 'passa-local-sites', uploads: 'passa-local-uploads' };
 const KID = 'local';
 const TOKEN_KEY = 'alias/passa-local-tokens';
@@ -145,7 +147,8 @@ const commands: Record<string, (w: ReturnType<typeof wiring>, args: string[]) =>
   },
 
   async proxy(w) {
-    await startProxy({ edge: w.edge, s3: w.s3, bucket: buckets.sites, cdnAllowlist: w.config.cdnAllowlist, auth: await authApp(w), mcp: await mcpApp(w) }, PORT);
+    await startProxy({ edge: w.edge, s3: w.s3, bucket: buckets.sites, cdnAllowlist: w.config.cdnAllowlist, auth: await authApp(w), mcp: await mcpApp(w),
+      api: siteApi({ edge: w.edge, s3: w.s3, bucket: buckets.sites, data: new SiteData(w.db, tables.siteData), config: w.config }) }, PORT);
     out(`Sites at http://<site-id>.localhost:${PORT}/, sign-in at http://localhost:${PORT}/ (Ctrl-C to stop)`);
     out(`MCP server: http://mcp.localhost:${PORT}/mcp (claude mcp add --transport http passa-local http://mcp.localhost:${PORT}/mcp)`);
     out('Sign-in emails are printed here.');

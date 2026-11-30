@@ -8,6 +8,8 @@ import { createServer, type IncomingMessage, type RequestListener, type Server, 
 import { GetObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { type EdgeReader, siteHeaders } from '@passa/shared';
 import { htmxFile, htmxPath } from './build.ts';
+import { API_PREFIX, type ApiRequest } from './api/forms.ts';
+import type { SiteApi } from './api/site-api.ts';
 import { type EdgeRequest, type Header, isResponse, loadHandler, loadViewerResponse } from './load.ts';
 
 export type ProxyOptions = {
@@ -17,8 +19,26 @@ export type ProxyOptions = {
   cdnAllowlist: string[];
   auth?: RequestListener;
   mcp?: RequestListener;
+  // The site API, at /_passa/api/ on every site host, as CloudFront routes it (M8).
+  api?: SiteApi;
   now?: () => number;
 };
+
+// Bodies the site API reads are small; anything bigger is cut off here.
+const MAX_API_BODY = 64 * 1024;
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= MAX_API_BODY) chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
 
 // Query values are passed on undecoded, the stricter of the ways CloudFront may
 // present them; the handler decodes what it needs.
@@ -59,6 +79,22 @@ export function startProxy(options: ProxyOptions, port: number): Promise<Server>
     }
     if (options.mcp && host === `mcp.${sites}`) {
       options.mcp(req, res);
+      return;
+    }
+    if (options.api && (req.url ?? '').startsWith(API_PREFIX)) {
+      const event = toEvent(req).request;
+      const apiRequest: ApiRequest = {
+        method: req.method ?? 'GET',
+        host: req.headers.host ?? '',
+        path: event.uri,
+        headers: Object.fromEntries(Object.entries(event.headers).map(([name, { value }]) => [name, value])),
+        cookies: Object.fromEntries(Object.entries(event.cookies).map(([name, { value }]) => [name, value])),
+        body: req.method === 'POST' ? await readBody(req) : '',
+      };
+      const reply = await options.api(apiRequest, { sites, auth: `http://${sites}`, scheme: 'http' });
+      // As CloudFront's response headers policy adds them.
+      for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+      res.writeHead(reply.status, reply.headers).end(reply.body);
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
