@@ -16,6 +16,7 @@ Passa is self-hosted: it runs in your own AWS account, and there's no hosted ser
 | Sign-in and OAuth (`auth.`) | Lambda behind CloudFront, optionally with WAF |
 | MCP server (`mcp.`) | Lambda behind API Gateway, with throttling |
 | Data | DynamoDB |
+| Forms, if turned on (`siteApi.forms`) | Lambda behind the sites' CloudFront, at `/_passa/api/*` (see [[Forms]]) |
 | Email | SES, or any SMTP service, for sign-in links and invites (see [[Email]]) |
 | Malware scanning | GuardDuty, for uploads |
 

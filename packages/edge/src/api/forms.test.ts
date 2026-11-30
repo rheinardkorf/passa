@@ -40,6 +40,7 @@ beforeEach(async () => {
   stored = new Map();
   refusal = undefined;
   deps = {
+    enabled: true,
     edge,
     options: { kvs, crypto: { createHmac: (a: string, k: string) => createHmac(a, k) }, sites: 'example.com', auth: 'https://auth.example.com' },
     now: () => NOW,
@@ -80,6 +81,15 @@ function req(form: string, extra: { method?: string; cookie?: string | null; bod
   };
 }
 const send = (r: ApiRequest) => answer(r, deps);
+
+describe('a deployment without forms', () => {
+  it('answers nothing, as for an unknown form', async () => {
+    deps.enabled = false;
+    expect(await send(req('lunch'))).toEqual({ status: 204, headers: { 'cache-control': 'no-store' } });
+    expect(await send(req('lunch', { body: { attending: 'yes' } }))).toEqual({ status: 204, headers: { 'cache-control': 'no-store' } });
+    expect(stored.size).toBe(0);
+  });
+});
 
 describe('loading a form (R184)', () => {
   it('gives a member the empty form, from the definition, never cached', async () => {

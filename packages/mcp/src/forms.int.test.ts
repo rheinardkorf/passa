@@ -97,6 +97,18 @@ describe('forms and responses for owners (R190)', () => {
   });
 });
 
+describe('a deployment without forms', () => {
+  it('refuses to publish a form, and says how to turn forms on', async () => {
+    const server = createServer({ ...env, config: { ...env.config, siteApi: { forms: false } } }, { userId: 'alice' }, () => undefined);
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+    const result = await client.callTool({ name: 'publish', arguments: { title: 'No forms', files: [{ path: 'index.md', content: `# Home\n\n${lunch}\n${book}` }] } });
+    expect(result.isError).toBe(true);
+    expect((result.content as { text: string }[])[0]?.text).toContain('index.md has a form, but forms aren\'t turned on for this Passa.');
+  });
+});
+
 describe('site deletion (R191)', () => {
   it('deletes a site\'s responses with it', async () => {
     const call = await as('alice');

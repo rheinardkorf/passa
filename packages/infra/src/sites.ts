@@ -11,6 +11,7 @@ import { Duration, Stack, type StackProps } from 'aws-cdk-lib';
 import type { ICertificate } from 'aws-cdk-lib/aws-certificatemanager';
 import {
   AllowedMethods,
+  type BehaviorOptions,
   CachePolicy,
   CfnConnectionGroup,
   type CfnDistribution,
@@ -115,42 +116,9 @@ export class SitesStack extends Stack {
 
     const headers = new ResponseHeadersPolicy(this, 'Headers', responseHeadersPolicy(siteHeaders(config)));
 
-    // The site API (M8): forms on every site host, at /_passa/api/*. A function
-    // URL without IAM auth, since origin access control can't sign browsers'
-    // POST bodies; CloudFront sends it a secret it requires instead, and the
-    // viewer's Host, which the URL replaces with its own.
-    const originSecret = new Secret(this, 'OriginSecret', {
-      description: `Passa ${props.stage}: the header CloudFront sends the site API`,
-      generateSecretString: { excludePunctuation: true, passwordLength: 48 },
-      removalPolicy: data.removalPolicy,
-    });
-    const api = nodeFunction(this, 'SiteApiFunction', {
-      entry: 'packages/edge/src/api/lambda.ts',
-      description: `Passa ${props.stage} site API`,
-      environment: {
-        [ENV.config]: JSON.stringify(config),
-        [ENV.siteDataTable]: data.siteData.tableName,
-        [ENV.sitesBucket]: data.sites.bucketName,
-        [ENV.edgeStore]: data.edgeStore.keyValueStoreArn,
-        [ENV.originSecret]: originSecret.secretArn,
-        NODE_OPTIONS: '--enable-source-maps',
-      },
-      memorySize: 512,
-      timeout: Duration.seconds(10),
-      edgeHandler: true,
-      removalPolicy: data.removalPolicy,
-    });
-    data.siteData.grantReadWriteData(api);
-    originSecret.grantRead(api);
-    // Forms' definitions only, nothing else of any site.
-    api.addToRolePolicy(new PolicyStatement({ actions: ['s3:GetObject'], resources: [data.sites.arnForObjects('*/_passa/forms.json')] }));
-    api.addToRolePolicy(new PolicyStatement({ actions: ['cloudfront-keyvaluestore:DescribeKeyValueStore', 'cloudfront-keyvaluestore:GetKey'], resources: [data.edgeStore.keyValueStoreArn] }));
-    const apiUrl = api.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
-    const apiHost = new CloudFrontFunction(this, 'ApiHost', {
-      comment: `Passa ${props.stage} site API host`,
-      runtime: FunctionRuntime.JS_2_0,
-      code: FunctionCode.fromInline(apiHostFunctionCode()),
-    });
+    // The site API (M8): forms on every site host, at /_passa/api/*, deployed
+    // only when the config turns an interaction on (siteApi).
+    const siteApi = Object.values(config.siteApi).some(Boolean) ? this.#siteApi(props, headers) : undefined;
 
     const serving: DistributionProps = {
       httpVersion: HttpVersion.HTTP2_AND_3,
@@ -167,18 +135,7 @@ export class SitesStack extends Stack {
           { eventType: FunctionEventType.VIEWER_RESPONSE, function: robots },
         ],
       },
-      additionalBehaviors: {
-        [`${API_PREFIX}*`]: {
-          origin: new FunctionUrlOrigin(apiUrl, { customHeaders: { [SECRET_HEADER]: originSecret.secretValue.unsafeUnwrap() } }),
-          viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          allowedMethods: AllowedMethods.ALLOW_ALL,
-          cachePolicy: CachePolicy.CACHING_DISABLED,
-          // Cookies, HTMX's headers, Origin and fetch metadata; never Host.
-          originRequestPolicy: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-          responseHeadersPolicy: headers,
-          functionAssociations: [{ eventType: FunctionEventType.VIEWER_REQUEST, function: apiHost }],
-        },
-      },
+      ...(siteApi ? { additionalBehaviors: { [`${API_PREFIX}*`]: siteApi } } : {}),
       errorResponses: [403, 404].map((httpStatus) => ({ httpStatus, responseHttpStatus: 404, responsePagePath: `/${NOT_FOUND_KEY}`, ttl: Duration.minutes(1) })),
     };
     this.distribution = new Distribution(this, 'Distribution', { ...serving, comment: `Passa ${props.stage} sites`, domainNames: [`*.${sites}`], certificate: props.certificate });
@@ -288,5 +245,55 @@ export class SitesStack extends Stack {
       contentType: 'text/javascript; charset=utf-8',
       cacheControl: [CacheControl.fromString('public, max-age=31536000, immutable')],
     });
+  }
+
+  // The site API (M8): a function URL without IAM auth, since origin access
+  // control can't sign browsers' POST bodies; CloudFront sends it a secret it
+  // requires instead, and the viewer's Host, which the URL replaces with its
+  // own. Returns the /_passa/api/* behavior for both distributions.
+  #siteApi(props: SitesProps, headers: ResponseHeadersPolicy): BehaviorOptions {
+    const { config, data } = props;
+    const originSecret = new Secret(this, 'OriginSecret', {
+      description: `Passa ${props.stage}: the header CloudFront sends the site API`,
+      generateSecretString: { excludePunctuation: true, passwordLength: 48 },
+      removalPolicy: data.removalPolicy,
+    });
+    const api = nodeFunction(this, 'SiteApiFunction', {
+      entry: 'packages/edge/src/api/lambda.ts',
+      description: `Passa ${props.stage} site API`,
+      environment: {
+        [ENV.config]: JSON.stringify(config),
+        [ENV.siteDataTable]: data.siteData.tableName,
+        [ENV.sitesBucket]: data.sites.bucketName,
+        [ENV.edgeStore]: data.edgeStore.keyValueStoreArn,
+        [ENV.originSecret]: originSecret.secretArn,
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+      memorySize: 512,
+      timeout: Duration.seconds(10),
+      edgeHandler: true,
+      removalPolicy: data.removalPolicy,
+    });
+    data.siteData.grantReadWriteData(api);
+    originSecret.grantRead(api);
+    // Forms' definitions only, nothing else of any site.
+    api.addToRolePolicy(new PolicyStatement({ actions: ['s3:GetObject'], resources: [data.sites.arnForObjects('*/_passa/forms.json')] }));
+    api.addToRolePolicy(new PolicyStatement({ actions: ['cloudfront-keyvaluestore:DescribeKeyValueStore', 'cloudfront-keyvaluestore:GetKey'], resources: [data.edgeStore.keyValueStoreArn] }));
+    const apiUrl = api.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
+    const apiHost = new CloudFrontFunction(this, 'ApiHost', {
+      comment: `Passa ${props.stage} site API host`,
+      runtime: FunctionRuntime.JS_2_0,
+      code: FunctionCode.fromInline(apiHostFunctionCode()),
+    });
+    return {
+      origin: new FunctionUrlOrigin(apiUrl, { customHeaders: { [SECRET_HEADER]: originSecret.secretValue.unsafeUnwrap() } }),
+      viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      allowedMethods: AllowedMethods.ALLOW_ALL,
+      cachePolicy: CachePolicy.CACHING_DISABLED,
+      // Cookies, HTMX's headers, Origin and fetch metadata; never Host.
+      originRequestPolicy: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+      responseHeadersPolicy: headers,
+      functionAssociations: [{ eventType: FunctionEventType.VIEWER_REQUEST, function: apiHost }],
+    };
   }
 }

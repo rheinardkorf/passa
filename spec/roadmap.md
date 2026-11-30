@@ -15,11 +15,16 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | [M6: Membership](iterations/m6-membership.md) | Tiers of members, access in a site's files, start and end dates |
 | [M7: Fragments and sign-in](iterations/m7-fragments.md) | Parts of a page loaded only for those allowed to see them, and a login block. Demo passed on dev and production 2026-11-30 |
 
+## In progress
+
+| Milestone | State |
+| --- | --- |
+| [M8: Forms](iterations/m8-forms.md) | Steps 1–4 built; the demo passed on dev 2026-11-30. Off unless a deployment turns it on (`siteApi.forms`). Production waits for the Lambda concurrency increase, then a reservation for the site API |
+
 ## Next
 
 | Milestone | State |
 | --- | --- |
-| [M8: Forms](iterations/m8-forms.md) | Spec approved: the first site API |
 | [M9: Self-hosted](iterations/m9-self-hosted.md) | Draft from an earlier roadmap, to be revised for M3–M8 before work starts |
 | MFA: two-step sign-in | Draft, parked, not yet in the repo: a second factor for publishers and admins |
 | [Not-found pages](iterations/not-found-pages.md) | Draft: a site's own 404 page, through one miss handler that AWS, self-hosted and `passa serve` all call |
@@ -44,6 +49,16 @@ The fix:
 3. Tests: an apex resolving elsewhere, resolving correctly, and a CloudFront address found by reverse lookup.
 
 ## Later
+
+### Comments
+
+A second site API interaction after forms, reusing its checks, storage and owner tools: a thread per page (or per blog post, from the layout or front matter), replies, and moderation. Open questions for its spec:
+
+1. **Showing people to each other.** Forms only show people their own answers; comments are read by others. Passa knows people by email, which is never shown, so commenters need a display name: a per-site profile.
+2. **A gate for writing as well as reading.** "Public to read, members to write" needs a second gate. Site cookies carry the IDs of the rules a viewer opens, not tier names, so a write gate is "can open rule X" (such as `/family/`), or the cookie changes.
+3. **Load.** Comments on a public page are fetched on every view, by everyone: they need caching at CloudFront, invalidated when someone posts.
+4. **Threads.** A parent ID, a depth limit, order and paging.
+5. **Moderation and content.** Owners hide or delete comments, perhaps hold them for approval; comments as a safe subset of Markdown.
 
 ### Lean dependencies
 

@@ -351,6 +351,12 @@ export class Publisher {
       return { path: f.path, content: Buffer.from(bytes ?? new Uint8Array()).toString('utf8') };
     }));
     const result = this.#renderSources(site, rules, authored, sources);
+    // Forms only where the deployment takes them, or their pages would show
+    // a form that never loads.
+    if (result.forms && !this.#d.config.siteApi?.forms) {
+      const pages = [...new Set(result.forms.map((f) => f.source ?? f.page))];
+      throw new PublishRefused([`${pages.join(', ')} ${pages.length === 1 ? 'has a form' : 'have forms'}, but forms aren't turned on for this Passa. Remove the form blocks, or ask its admins to turn on forms (siteApi.forms in its config).`]);
+    }
     const refusing = result.problems.filter((p) => REFUSING.has(p.kind) && !(p.kind === 'access-private-made-public' && confirmPublic));
     if (refusing.length) {
       throw new PublishRefused(refusing.map((p) => p.kind === 'access-private-made-public'

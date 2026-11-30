@@ -43,8 +43,13 @@ const domains = z.strictObject({
   namesPerTenant: z.number().int().min(1).max(100).default(10),
 });
 
+// The site API's interactions (M8), each off until a deployment turns it on.
+// Off, its infrastructure isn't deployed and publishing refuses its blocks.
+const siteApi = z.strictObject({ forms: z.boolean().default(false) });
+
 const stageOverrides = z.strictObject({
   domain: domainName.optional(),
+  siteApi: z.strictObject({ forms: z.boolean().optional() }).optional(),
   waf: z.boolean().optional(),
   siteDomain: domainName.optional(),
   email: email.optional(),
@@ -94,6 +99,7 @@ export const configSchema = z.strictObject({
     // Sharing invites each publisher may send in a day (M5 R134).
     invitesPerDay: z.number().int().positive().default(50),
   }),
+  siteApi: siteApi.default({ forms: false }),
   // Forms (M8 R192): what one site's forms may hold, and how fast one person
   // may answer them.
   forms: z.strictObject({

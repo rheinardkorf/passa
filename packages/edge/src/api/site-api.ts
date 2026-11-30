@@ -16,7 +16,7 @@ export type SiteApi = (req: ApiRequest, place: ApiPlace) => Promise<ApiResponse>
 // versions' worth is kept.
 const CACHED_VERSIONS = 500;
 
-export function siteApi(input: { edge: EdgeReader; s3: S3Client; bucket: string; data: SiteData; config: Pick<Config, 'forms'>; now?: () => number }): SiteApi {
+export function siteApi(input: { edge: EdgeReader; s3: S3Client; bucket: string; data: SiteData; config: Pick<Config, 'forms' | 'siteApi'>; now?: () => number }): SiteApi {
   const edge = loadEdgeForApi();
   const crypto = { createHmac: (algorithm: string, key: string) => createHmac(algorithm, key) };
   const cache = new Map<string, Promise<FormDefinition[]>>();
@@ -39,6 +39,7 @@ export function siteApi(input: { edge: EdgeReader; s3: S3Client; bucket: string;
     return found;
   };
   return (req, place) => answer(req, {
+    enabled: input.config.siteApi.forms,
     edge,
     options: { kvs: input.edge, crypto, sites: place.sites, auth: place.auth, ...(place.scheme ? { scheme: place.scheme } : {}) },
     now: input.now ?? Date.now,

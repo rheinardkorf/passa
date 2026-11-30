@@ -92,6 +92,24 @@ waf: false
 
 deleteGraceDays: 7
 
+# The site API: interactions on sites' pages that write data, each off until
+# turned on. Off, its function and CloudFront route aren't deployed, and
+# publishing refuses its blocks. A stage can override it, such as
+# stages.dev.siteApi.forms: true.
+siteApi:
+  # Forms (```form blocks): signed-in viewers' answers, which owners read with
+  # passa responses.
+  forms: false
+
+# What one site's forms may hold, and how fast one person may answer them.
+forms:
+  responseBytes: 16384
+  formsPerSite: 50
+  responsesPerSite: 20000
+  manyPerPerson: 100
+  # Responses one person may send one site in a minute.
+  perMinute: 10
+
 # How long things are kept. Every site keeps all its versions for versionDays,
 # then the last version of each month for monthEndMonths (months counted in
 # timeZone, an IANA name such as Australia/Sydney); its current version is

@@ -26,6 +26,8 @@ export type ApiRequest = {
 export type ApiResponse = { status: number; headers: Record<string, string>; body?: string };
 
 export type ApiDeps = {
+  // Whether this deployment takes forms (config siteApi.forms).
+  enabled: boolean;
   edge: EdgeForApi;
   options: Omit<EdgeOptions, 'now'>;
   now: () => number;
@@ -56,7 +58,7 @@ function pageOf(req: ApiRequest, origin: string): string {
 
 export async function answer(req: ApiRequest, deps: ApiDeps): Promise<ApiResponse> {
   const id = FORM_PATH.exec(req.path)?.[1];
-  if (!id || (req.method !== 'GET' && req.method !== 'POST')) return quiet();
+  if (!deps.enabled || !id || (req.method !== 'GET' && req.method !== 'POST')) return quiet();
   const host = req.host.toLowerCase();
   const origin = `${deps.options.scheme ?? 'https'}://${host}`;
   // R188: HTMX's header, which no other origin can send without a preflight
