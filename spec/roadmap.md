@@ -13,12 +13,7 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | [M4: Custom domains](iterations/m4-custom-domains.md) | A site at its own domain, attached by an admin |
 | [M5: Sharing](iterations/m5-sharing.md) | Sharing a path with a person by email, mail providers, admin users |
 | [M6: Membership](iterations/m6-membership.md) | Tiers of members, access in a site's files, start and end dates |
-
-## In progress
-
-| Milestone | State |
-| --- | --- |
-| [M7: Fragments and sign-in](iterations/m7-fragments.md) | Steps 1–3 built and in production; step 4 (the demo on dev, then production) left |
+| [M7: Fragments and sign-in](iterations/m7-fragments.md) | Parts of a page loaded only for those allowed to see them, and a login block. Demo passed on dev and production 2026-11-30 |
 
 ## Next
 
