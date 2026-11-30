@@ -4,3 +4,4 @@ export { CARD_FONT, cardFont, CARD_HEIGHT, CARD_WIDTH, type CardFont, DEFAULT_CA
 export { DEFAULT_WIDGETS } from './widgets.ts';
 export { THEME_GUIDE, THEME_CONTRACT_VERSION } from './guide.ts';
 export { slugify } from './text.ts';
+export { FIELD_TYPES, FORM_LIMITS, FORM_MODES, FORMS_FILE, formsFile, parseForm, type FieldType, type FormDefinition, type FormField, type FormMode } from './forms.ts';

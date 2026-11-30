@@ -6,6 +6,7 @@ import { CARD_FONT } from './cards.ts';
 import { parse as parseYaml } from 'yaml';
 import { inlineLambda, markdownFor, pageState, type PageState } from './markdown.ts';
 import { DEFAULT_CARD, DEFAULT_LAYOUTS } from './theme.ts';
+import type { FormDefinition } from './forms.ts';
 import { baseOf, dirOf, escapeHtml, outputOf, resolveFrom, slugify } from './text.ts';
 
 // Template values are escaped for HTML text and quoted attributes; / is left as is.
@@ -51,6 +52,7 @@ export type ProblemKind =
   | 'missing-link' // R73
   | 'widget' // R76: invalid widget data
   | 'fragment' // M7 R168, R172: an embed of something that isn't a fragment, or a fragment that can't be one
+  | 'form' // M8 R182: a form block that can't be published
   | 'front-matter'
   | 'site-settings'
   | 'template'
@@ -60,7 +62,7 @@ export type Problem = { kind: ProblemKind; source: string | null; message: strin
 
 // Problems that refuse a publish in Passa; access-private-made-public refuses
 // only until the change is confirmed with confirm_public.
-export const REFUSING: ReadonlySet<ProblemKind> = new Set(['conflict', 'layout', 'access-private-made-public', 'card', 'access', 'fragment']);
+export const REFUSING: ReadonlySet<ProblemKind> = new Set(['conflict', 'layout', 'access-private-made-public', 'card', 'access', 'fragment', 'form']);
 
 // The files a site renders from (R86): Markdown, layouts and the site's settings.
 export const isSource = (path: string) =>
@@ -78,7 +80,8 @@ export type RenderedPage ={ path: string; html: string; from: string | null; tie
 // paths, or empty for the default card's built-in fonts.
 // rules: only when the site's files declare its access (M6 R150): the rules
 // they make, which are the site's rules from then on.
-export type RenderResult = { pages: RenderedPage[]; feed?: string; problems: Problem[]; cards?: Card[]; cardFonts?: string[]; rules?: Rule[] };
+// forms: the definitions of the site's forms (M8 R183), when it has any, for FORMS_FILE.
+export type RenderResult = { pages: RenderedPage[]; feed?: string; problems: Problem[]; cards?: Card[]; cardFonts?: string[]; rules?: Rule[]; forms?: FormDefinition[] };
 
 // Changes when the default card or how cards are drawn changes, so every card is drawn again.
 const CARD_FORMAT = 'passa-card-1';
@@ -389,9 +392,11 @@ export function render(input: RenderInput): RenderResult {
   const md = markdownFor({ resolve, embed, widgets, partials, site });
   const resolveAsset = (dir: string, value: string) => (/^([a-z]+:|\/)/i.test(value) ? value : resolveFrom(dir, value));
   for (const p of pages) {
+    p.state.mark = markOf(p);
     p.content = md.render(p.body, { page: p.state });
     for (const message of p.state.problems) problem('widget', p.source, message);
     for (const message of p.state.badEmbeds) problem('fragment', p.source, message);
+    for (const message of p.state.badForms) problem('form', p.source, message);
     for (const target of p.state.missing) problem('missing-link', p.source, `[[${target}]] doesn't match any page`);
     p.title = String(p.data.title ?? p.state.firstHeading ?? baseOf(p.source ?? ''));
     // Front matter `kind` wins; a deck is a deck; otherwise essay or note by length.
@@ -399,6 +404,17 @@ export function render(input: RenderInput): RenderResult {
     p.cover = p.data.cover ? resolveAsset(p.dir, String(p.data.cover)) : undefined;
     const excerpt = String(p.data.description ?? p.data.seoDescription ?? p.state.excerpt ?? '');
     p.excerpt = excerpt.length > 220 ? `${excerpt.slice(0, 217).replace(/\s+\S*$/, '')}…` : excerpt;
+  }
+
+  // A form's id is its responses' key, so one id is one form in the site (R180).
+  const forms: FormDefinition[] = [];
+  for (const p of pages) {
+    for (const f of p.state.forms) {
+      const other = forms.find((g) => g.id === f.id);
+      if (other) problem('form', p.source, `form ${f.id} is on ${other.source === p.source ? `${p.source} twice` : `${other.source} and ${p.source}`}: a form's id is unique in the site`);
+      // Access follows the page holding the form, a fragment's own path included.
+      else forms.push({ ...f, page: p.url });
+    }
   }
 
   // Backlinks.
@@ -711,7 +727,7 @@ export function render(input: RenderInput): RenderResult {
     }
   }
 
-  const result: RenderResult = { pages: out, problems, ...(cardHashes ? { cards, cardFonts } : {}), ...(fromFiles ? { rules } : {}) };
+  const result: RenderResult = { pages: out, problems, ...(cardHashes ? { cards, cardFonts } : {}), ...(fromFiles ? { rules } : {}), ...(forms.length ? { forms } : {}) };
   if (feedItems.length && !taken.has('feed.xml')) {
     const abs = (url: string) => new URL(url, siteUrl).href;
     result.feed = `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0"><channel><title>${escapeHtml(site.title)}</title><link>${abs('/')}</link><description>${escapeHtml(String(site.description ?? site.title))}</description>\n`

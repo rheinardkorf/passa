@@ -166,7 +166,7 @@ describe.each([['source', async () => loadHandler()], ['minified build', loadMin
 
     it('still refuses reserved and impossible paths', async () => {
       await rules([['/', 'p']]);
-      for (const uri of ['/_passa', '/_passa/x.html', '/../x', '/.env']) expect((await response(request(uri))).statusCode, uri).toBe(404);
+      for (const uri of ['/_passa', '/_passa/x.html', '/_passa/access.yml', '/_passa/forms.json', '/../x', '/.env']) expect((await response(request(uri))).statusCode, uri).toBe(404);
     });
 
     it('treats malformed rules as private', async () => {
@@ -349,7 +349,7 @@ describe.each([['source', async () => loadHandler()], ['minified build', loadMin
     });
 
     it('never serves /_passa/ from storage (R14)', async () => {
-      for (const uri of ['/_passa', '/_passa/', '/_passa/x.html']) expect((await response(request(uri, { cookie: cookie() }))).statusCode, uri).toBe(404);
+      for (const uri of ['/_passa', '/_passa/', '/_passa/x.html', '/_passa/forms.json']) expect((await response(request(uri, { cookie: cookie() }))).statusCode, uri).toBe(404);
     });
 
     it('uses the same site ID and name patterns as the publisher', () => {

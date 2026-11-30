@@ -42,7 +42,7 @@ import {
   type UploadSync,
   type Version,
 } from '@passa/shared';
-import { type Card, CARD_HEIGHT, CARD_WIDTH, cardFont, DEFAULT_CARD_FONTS, drawCard, isSource, REFUSING, render, RULES_FILE, rulesFile } from '@passa/render';
+import { type Card, CARD_HEIGHT, CARD_WIDTH, cardFont, DEFAULT_CARD_FONTS, drawCard, FORMS_FILE, formsFile, isSource, REFUSING, render, RULES_FILE, rulesFile } from '@passa/render';
 import { cardHash, type CheckedFile, checkContent, checkManifest, type InputFile, PublishRefused } from './checks.ts';
 import { inviteEmail } from './invite.ts';
 
@@ -360,6 +360,8 @@ export class Publisher {
       ...result.pages.map((p) => ({ path: p.path, content: encode(p.html), from: p.from, fragment: p.fragment === true })),
       ...(result.feed ? [{ path: 'feed.xml', content: encode(result.feed), from: null }] : []),
       { path: RULES_FILE, content: encode(rulesFile(fileRules ?? rules)), from: null },
+      // The forms' definitions (M8 R183), which the site API reads; never served.
+      ...(result.forms ? [{ path: FORMS_FILE, content: encode(formsFile(result.forms)), from: null }] : []),
     ];
     const fromOf = new Map(outputs.map((o) => [o.path, o.from]));
     const fragments = new Set(outputs.filter((o) => 'fragment' in o && o.fragment).map((o) => o.path));
