@@ -246,10 +246,10 @@ importers:
       '@aws-sdk/client-lambda':
         specifier: 3.1169.0
         version: 3.1169.0
-      '@aws-sdk/client-secrets-manager':
+      '@aws-sdk/client-sesv2':
         specifier: 3.1169.0
         version: 3.1169.0
-      '@aws-sdk/client-sesv2':
+      '@aws-sdk/client-ssm':
         specifier: 3.1169.0
         version: 3.1169.0
       '@aws-sdk/lib-dynamodb':
@@ -331,10 +331,10 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1169.0
         version: 3.1169.0
-      '@aws-sdk/client-secrets-manager':
+      '@aws-sdk/client-sesv2':
         specifier: 3.1169.0
         version: 3.1169.0
-      '@aws-sdk/client-sesv2':
+      '@aws-sdk/client-ssm':
         specifier: 3.1169.0
         version: 3.1169.0
       '@aws-sdk/lib-dynamodb':
@@ -372,6 +372,9 @@ importers:
         specifier: 3.1169.0
         version: 3.1169.0
       '@aws-sdk/client-secrets-manager':
+        specifier: 3.1169.0
+        version: 3.1169.0
+      '@aws-sdk/client-ssm':
         specifier: 3.1169.0
         version: 3.1169.0
       '@passa/auth':

@@ -82,8 +82,7 @@ describe('sites stack', () => {
       });
       const origin = config.Origins.find((o: { Id: string }) => o.Id === api.TargetOriginId);
       expect(origin.OriginAccessControlId).toBeUndefined();
-      expect(origin.OriginCustomHeaders).toEqual([{ HeaderName: 'x-passa-origin', HeaderValue: expect.objectContaining({ 'Fn::Join': expect.anything() }) }]);
-      expect(JSON.stringify(origin.OriginCustomHeaders)).toContain('resolve:secretsmanager');
+      expect(origin.OriginCustomHeaders).toEqual([{ HeaderName: 'x-passa-origin', HeaderValue: { Ref: expect.stringMatching(/SsmParameterValue/) } }]);
       expect(api.ResponseHeadersPolicyId).toEqual(config.DefaultCacheBehavior.ResponseHeadersPolicyId);
     }
     const url = Object.values(withForms.findResources('AWS::Lambda::Url'))[0];
@@ -94,12 +93,16 @@ describe('sites stack', () => {
 
   it('gives the site API forms\' definitions and its own table, and nothing else of the sites (M8 security)', () => {
     const fn = Object.entries(withForms.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith('SiteApiFunction'));
-    expect(Object.keys(fn?.[1].Properties.Environment.Variables ?? {}).sort()).toEqual(['NODE_OPTIONS', 'PASSA_CONFIG', 'PASSA_EDGE_STORE', 'PASSA_ORIGIN_SECRET', 'PASSA_SITES_BUCKET', 'PASSA_SITE_DATA_TABLE']);
+    expect(Object.keys(fn?.[1].Properties.Environment.Variables ?? {}).sort()).toEqual(['NODE_OPTIONS', 'PASSA_CONFIG', 'PASSA_EDGE_STORE', 'PASSA_ORIGIN_PARAMETER', 'PASSA_SITES_BUCKET', 'PASSA_SITE_DATA_TABLE']);
     const policy = JSON.stringify(Object.values(withForms.findResources('AWS::IAM::Policy')).filter((p) => JSON.stringify(p).includes('SiteApiFunction')));
     expect(policy).toContain('/_passa/forms.json');
     expect(policy).not.toMatch(/"s3:PutObject"|"s3:DeleteObject"|"s3:ListBucket"|"s3:\*"/);
     expect(policy).not.toContain('PutKey');
     expect(policy).toContain('cloudfront-keyvaluestore:GetKey');
+    // The origin secret, never the auth keys.
+    expect(policy).toContain('parameter/passa/prod/origin-verify');
+    expect(policy).not.toContain('parameter/passa/prod/auth');
+    expect(policy).not.toContain('secretsmanager');
   });
 
   it('lets the admin function change only the Route 53 zones config lists', () => {
