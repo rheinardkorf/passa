@@ -94,6 +94,15 @@ export const configSchema = z.strictObject({
     // Sharing invites each publisher may send in a day (M5 R134).
     invitesPerDay: z.number().int().positive().default(50),
   }),
+  // Forms (M8 R192): what one site's forms may hold, and how fast one person
+  // may answer them.
+  forms: z.strictObject({
+    responseBytes: bytes,
+    formsPerSite: z.number().int().positive(),
+    responsesPerSite: z.number().int().positive(),
+    manyPerPerson: z.number().int().positive(),
+    perMinute: z.number().int().positive(),
+  }).default({ responseBytes: 16_384, formsPerSite: 50, responsesPerSite: 20_000, manyPerPerson: 100, perMinute: 10 }),
   // WAF in front of auth. (rateLimits.authPerIp and authFormsPerIp, IP
   // reputation and known bad inputs): optional, and off unless turned on. It
   // costs a fixed amount a month per stage whatever the traffic. Passa limits
