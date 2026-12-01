@@ -18,16 +18,16 @@ describe('data stack', () => {
     });
   });
 
-  it('keeps the auth keys in Parameter Store, filled and moved by the Keys custom resource', () => {
+  it('keeps the auth keys in Parameter Store, filled by the Keys custom resource, and no secrets in Secrets Manager', () => {
     const prod = synth('prod');
     const fn = Object.entries(prod.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith('KeysFunction'));
     expect(fn?.[1].Properties.Environment.Variables).toMatchObject({ AUTH_PARAMETER: '/passa/prod/auth', ORIGIN_PARAMETER: '/passa/prod/origin-verify' });
     const policy = JSON.stringify(Object.values(prod.findResources('AWS::IAM::Policy')).filter((p) => JSON.stringify(p).includes('KeysFunction')));
     expect(policy).toContain('ssm:PutParameter');
     expect(policy).toContain('parameter/passa/prod/auth');
-    // The old secret is only read, to move its keys.
-    expect(policy).toContain('secretsmanager:GetSecretValue');
-    expect(policy).not.toContain('secretsmanager:PutSecretValue');
+    expect(policy).not.toContain('secretsmanager');
+    expect(fn?.[1].Properties.Environment.Variables).not.toHaveProperty('LEGACY_SECRET_ID');
+    expect(Object.keys(prod.findResources('AWS::SecretsManager::Secret'))).toEqual([]);
     prod.hasResourceProperties('AWS::CloudFormation::CustomResource', { auth: '/passa/prod/auth', origin: '/passa/prod/origin-verify' });
   });
 
@@ -35,7 +35,7 @@ describe('data stack', () => {
     const retained = (template: Template, type: string) => Object.values(template.findResources(type)).every((r) => r.DeletionPolicy === 'Retain');
     const prod = synth('prod');
     const dev = synth('dev');
-    for (const type of ['AWS::DynamoDB::GlobalTable', 'AWS::S3::Bucket', 'AWS::KMS::Key', 'AWS::SecretsManager::Secret']) {
+    for (const type of ['AWS::DynamoDB::GlobalTable', 'AWS::S3::Bucket', 'AWS::KMS::Key']) {
       expect(retained(prod, type), type).toBe(true);
       expect(retained(dev, type), type).toBe(false);
     }

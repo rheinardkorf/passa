@@ -46,7 +46,7 @@ describe('a stage with WAF turned off', () => {
 });
 
 describe('services stack', () => {
-  it('serves auth. through CloudFront with WAF and the secret origin header from Secrets Manager', () => {
+  it('serves auth. through CloudFront with WAF and the secret origin header from Parameter Store', () => {
     services.hasResourceProperties('AWS::CloudFront::Distribution', {
       DistributionConfig: Match.objectLike({
         Aliases: ['auth.example.com'],

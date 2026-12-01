@@ -10,7 +10,6 @@ import { CfnMalwareProtectionPlan } from 'aws-cdk-lib/aws-guardduty';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Alias, Key, KeySpec, KeyUsage } from 'aws-cdk-lib/aws-kms';
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
-import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Provider } from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import { nodeFunction } from './functions.ts';
@@ -50,9 +49,6 @@ export class DataStack extends Stack {
   // functions behind it (a String), in Parameter Store.
   readonly authParameter: string;
   readonly originParameter: string;
-  // Where the auth keys were kept before Parameter Store: read once, by the
-  // Keys custom resource, to move them. Removed in a later release.
-  readonly legacyAuthSecret: Secret;
   readonly edgeStore: KeyValueStore;
   readonly removalPolicy: RemovalPolicy;
 
@@ -121,10 +117,6 @@ export class DataStack extends Stack {
     this.tokenKey = new Key(this, 'TokenKey', { keySpec: KeySpec.ECC_NIST_P256, keyUsage: KeyUsage.SIGN_VERIFY, description: `${prefix} access tokens`, removalPolicy });
     this.tokenKeyAlias = this.tokenKey.addAlias(`alias/${prefix}-tokens`);
 
-    this.legacyAuthSecret = new Secret(this, 'AuthSecret', { secretName: `${prefix}-auth`, description: 'Cookie keys for auth. and the edge (moved to Parameter Store)', removalPolicy });
-    // services and sites imported its ARN until Parameter Store; CloudFormation
-    // won't drop an export still imported, so it stays until they've deployed.
-    this.exportValue(this.legacyAuthSecret.secretArn);
     this.authParameter = authParameter(props.stage);
     this.originParameter = originParameter(props.stage);
     this.edgeStore = new KeyValueStore(this, 'EdgeStore', { keyValueStoreName: `${prefix}-edge` });
@@ -133,13 +125,11 @@ export class DataStack extends Stack {
     const keysFn = nodeFunction(this, 'KeysFunction', {
       entry: 'packages/infra/src/functions/keys.ts',
       environment: {
-        AUTH_PARAMETER: this.authParameter, ORIGIN_PARAMETER: this.originParameter,
-        LEGACY_SECRET_ID: this.legacyAuthSecret.secretArn, KVS_ARN: this.edgeStore.keyValueStoreArn,
+        AUTH_PARAMETER: this.authParameter, ORIGIN_PARAMETER: this.originParameter, KVS_ARN: this.edgeStore.keyValueStoreArn,
       },
       removalPolicy,
     });
     keysFn.addToRolePolicy(new PolicyStatement({ actions: ['ssm:GetParameter', 'ssm:PutParameter'], resources: [this.parameterArn(this.authParameter), this.parameterArn(this.originParameter)] }));
-    this.legacyAuthSecret.grantRead(keysFn);
     keysFn.addToRolePolicy(kvsWritePolicy(this.edgeStore));
     const provider = new Provider(this, 'KeysProvider', { onEventHandler: keysFn });
     // The field list is a property, so a new field runs it again on deploy.

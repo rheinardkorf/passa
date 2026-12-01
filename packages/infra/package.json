@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-cloudfront-keyvaluestore": "3.1169.0",
-    "@aws-sdk/client-secrets-manager": "3.1169.0",
     "@aws-sdk/client-ssm": "3.1169.0",
     "@passa/auth": "workspace:*",
     "@passa/edge": "workspace:*",

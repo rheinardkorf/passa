@@ -26,7 +26,7 @@ On a fresh Debian LXC, run the install script and the Cloudflare Tunnel guide. C
 - A storage layer with DynamoDB and SQLite backends, so the data logic is written once.
 - Site files on the filesystem, with signed upload and download URLs served by `mcp.`.
 - An SMTP mailer beside the SES one.
-- Signing keys and secrets in files, beside KMS and Secrets Manager.
+- Signing keys and secrets in files, beside KMS and Parameter Store.
 - Malware scanning with ClamAV, optional.
 - One server process that runs the edge, `auth.`, `mcp.` and the timer that replaces TTL and stream processing.
 - An install and update script that installs from a release, and systemd hardening.
@@ -104,7 +104,7 @@ On a fresh Debian LXC, run the install script and the Cloudflare Tunnel guide. C
 | Files | S3 | The data folder |
 | Background work | DynamoDB streams, EventBridge → Lambda | The timer, in the server |
 | Email | SES | SES or SMTP |
-| Keys and secrets | KMS, Secrets Manager | Files in `/etc/passa` |
+| Keys and secrets | KMS, Parameter Store | Files in `/etc/passa` |
 | Malware | GuardDuty | ClamAV, optional |
 | In front | CloudFront, WAF | Cloudflare Tunnel |
 
@@ -157,7 +157,7 @@ Updating unpacks the new release beside the old one, switches the link and resta
 
 ### Config
 
-A `selfHosted` section holds what only applies there (port, data folder, ClamAV socket); `accounts` is only needed for AWS. `email` gains an optional `smtp` block (host, port, user), with the password in the secrets file on self-hosted or in Secrets Manager on AWS.
+A `selfHosted` section holds what only applies there (port, data folder, ClamAV socket); `accounts` is only needed for AWS. `email` gains an optional `smtp` block (host, port, user), with the password in the secrets file on self-hosted or in Parameter Store on AWS.
 
 ## Technology choices
 

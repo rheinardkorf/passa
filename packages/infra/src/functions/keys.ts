@@ -3,11 +3,7 @@
 // keeping every valid key, then writes the origin secret to its own String
 // parameter for CloudFront, and copies the site keys to KeyValueStore, where
 // the edge reads them. Returns nothing, so no secret reaches CloudFormation.
-//
-// Moving from Secrets Manager: while there's no parameter yet, the keys are
-// read from the old secret (LEGACY_SECRET_ID), so nobody is signed out.
 import { CloudFrontKeyValueStoreClient } from '@aws-sdk/client-cloudfront-keyvaluestore';
-import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { GetParameterCommand, ParameterNotFound, PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { completeAuthSecrets } from '@passa/auth/secrets';
 import { signingKeyKey } from '@passa/shared';
@@ -18,7 +14,6 @@ const ssm = new SSMClient({});
 const edge = new KvsEdgeStore(new CloudFrontKeyValueStoreClient({}), process.env.KVS_ARN ?? '');
 const authName = process.env.AUTH_PARAMETER ?? '';
 const originName = process.env.ORIGIN_PARAMETER ?? '';
-const legacySecret = process.env.LEGACY_SECRET_ID;
 
 function parseJson(value: string | undefined): unknown {
   try {
@@ -39,21 +34,11 @@ async function read(name: string, decrypt: boolean): Promise<string | undefined>
   }
 }
 
-async function readLegacy(): Promise<string | undefined> {
-  if (!legacySecret) return undefined;
-  try {
-    return (await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: legacySecret }))).SecretString;
-  } catch (err) {
-    if ((err as { name?: string }).name === 'ResourceNotFoundException') return undefined;
-    throw err;
-  }
-}
-
 export async function handler(event: CloudFormationCustomResourceEvent) {
   const result = { PhysicalResourceId: 'passa-keys' };
   if (event.RequestType === 'Delete') return result;
   const stored = await read(authName, true);
-  const current = completeAuthSecrets(parseJson(stored ?? (await readLegacy())), `k${Date.now().toString(36)}`);
+  const current = completeAuthSecrets(parseJson(stored), `k${Date.now().toString(36)}`);
   const updated = JSON.stringify(current);
   if (updated !== stored) await ssm.send(new PutParameterCommand({ Name: authName, Value: updated, Type: 'SecureString', Overwrite: true, Description: 'Passa auth keys' }));
   if ((await read(originName, false)) !== current.originVerify) {
