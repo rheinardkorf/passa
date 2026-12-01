@@ -35,7 +35,7 @@ import { AaaaRecord, ARecord, type IHostedZone, RecordTarget } from 'aws-cdk-lib
 import { CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
 import { Bucket } from 'aws-cdk-lib/aws-s3';
 import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
-import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
+import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import { AwsCustomResource, AwsCustomResourcePolicy, PhysicalResourceId } from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import { type DataStack, kvsWritePolicy } from './data.ts';
@@ -170,7 +170,7 @@ export class SitesStack extends Stack {
         [ENV.sitesBucket]: data.sites.bucketName,
         [ENV.uploadsBucket]: data.uploads.bucketName,
         [ENV.tokenKey]: data.tokenKeyAlias.aliasName,
-        [ENV.authSecret]: data.authSecret.secretArn,
+        [ENV.authParameter]: data.authParameter,
         [ENV.edgeStore]: data.edgeStore.keyValueStoreArn,
         [ENV.malwareScan]: '1',
         [ENV.domainsDistribution]: this.domainsDistribution.distributionId,
@@ -253,11 +253,6 @@ export class SitesStack extends Stack {
   // own. Returns the /_passa/api/* behavior for both distributions.
   #siteApi(props: SitesProps, headers: ResponseHeadersPolicy): BehaviorOptions {
     const { config, data } = props;
-    const originSecret = new Secret(this, 'OriginSecret', {
-      description: `Passa ${props.stage}: the header CloudFront sends the site API`,
-      generateSecretString: { excludePunctuation: true, passwordLength: 48 },
-      removalPolicy: data.removalPolicy,
-    });
     const api = nodeFunction(this, 'SiteApiFunction', {
       entry: 'packages/edge/src/api/lambda.ts',
       description: `Passa ${props.stage} site API`,
@@ -266,7 +261,7 @@ export class SitesStack extends Stack {
         [ENV.siteDataTable]: data.siteData.tableName,
         [ENV.sitesBucket]: data.sites.bucketName,
         [ENV.edgeStore]: data.edgeStore.keyValueStoreArn,
-        [ENV.originSecret]: originSecret.secretArn,
+        [ENV.originParameter]: data.originParameter,
         NODE_OPTIONS: '--enable-source-maps',
       },
       memorySize: 512,
@@ -275,7 +270,7 @@ export class SitesStack extends Stack {
       removalPolicy: data.removalPolicy,
     });
     data.siteData.grantReadWriteData(api);
-    originSecret.grantRead(api);
+    api.addToRolePolicy(new PolicyStatement({ actions: ['ssm:GetParameter'], resources: [data.parameterArn(data.originParameter)] }));
     // Forms' definitions only, nothing else of any site.
     api.addToRolePolicy(new PolicyStatement({ actions: ['s3:GetObject'], resources: [data.sites.arnForObjects('*/_passa/forms.json')] }));
     api.addToRolePolicy(new PolicyStatement({ actions: ['cloudfront-keyvaluestore:DescribeKeyValueStore', 'cloudfront-keyvaluestore:GetKey'], resources: [data.edgeStore.keyValueStoreArn] }));
@@ -286,7 +281,7 @@ export class SitesStack extends Stack {
       code: FunctionCode.fromInline(apiHostFunctionCode()),
     });
     return {
-      origin: new FunctionUrlOrigin(apiUrl, { customHeaders: { [SECRET_HEADER]: originSecret.secretValue.unsafeUnwrap() } }),
+      origin: new FunctionUrlOrigin(apiUrl, { customHeaders: { [SECRET_HEADER]: StringParameter.valueForStringParameter(this, data.originParameter) } }),
       viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       allowedMethods: AllowedMethods.ALLOW_ALL,
       cachePolicy: CachePolicy.CACHING_DISABLED,

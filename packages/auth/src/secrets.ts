@@ -1,11 +1,13 @@
-// The auth service's secrets, kept in Secrets Manager as one JSON document.
+// The auth service's secrets, kept in Parameter Store as one JSON document (a
+// SecureString, authParameter in shared/runtime.ts).
 // cookieKeys sign oidc-provider's cookies: the first signs, all verify, so a
 // new key can be added in front before an old one is dropped. siteKeys sign
 // site handoffs and cookies; the edge reads them from KeyValueStore by kid,
 // where they're copied on deploy. The first signs. originVerify is the header
-// CloudFront adds, so the function URL only answers CloudFront.
+// CloudFront adds, so the function URL only answers CloudFront; the Keys custom
+// resource also writes it to its own String parameter, which CloudFront reads.
 import { randomBytes } from 'node:crypto';
-import { GetSecretValueCommand, type SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { GetParameterCommand, type SSMClient } from '@aws-sdk/client-ssm';
 import { z } from 'zod';
 
 const cookieKeys = z.array(z.string().min(32)).min(1);
@@ -29,7 +31,7 @@ export function completeAuthSecrets(existing: unknown, kid: string): AuthSecrets
 
 export const newAuthSecrets = (kid: string): AuthSecrets => completeAuthSecrets(undefined, kid);
 
-export async function loadAuthSecrets(client: SecretsManagerClient, secretId: string): Promise<AuthSecrets> {
-  const { SecretString } = await client.send(new GetSecretValueCommand({ SecretId: secretId }));
-  return authSecretsSchema.parse(JSON.parse(SecretString ?? '{}'));
+export async function loadAuthSecrets(client: SSMClient, name: string): Promise<AuthSecrets> {
+  const { Parameter } = await client.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
+  return authSecretsSchema.parse(JSON.parse(Parameter?.Value ?? '{}'));
 }

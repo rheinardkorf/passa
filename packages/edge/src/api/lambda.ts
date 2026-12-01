@@ -7,8 +7,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { CloudFrontKeyValueStoreClient } from '@aws-sdk/client-cloudfront-keyvaluestore';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { S3Client } from '@aws-sdk/client-s3';
-import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { ENV, readConfig, SiteData, siteDomain } from '@passa/shared';
 import { KvsEdgeStore } from '@passa/shared/kvs';
 import type { LambdaFunctionURLEvent, LambdaFunctionURLResult } from 'aws-lambda';
@@ -26,7 +26,8 @@ function get(name: string): string {
 async function setup(): Promise<{ api: SiteApi; secret: Buffer; place: ApiPlace }> {
   const config = readConfig(get(ENV.config));
   const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
-  const { SecretString } = await new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: get(ENV.originSecret) }));
+  const { Parameter } = await new SSMClient({}).send(new GetParameterCommand({ Name: get(ENV.originParameter) }));
+  const SecretString = Parameter?.Value;
   if (!SecretString) throw new Error('the origin secret is empty');
   return {
     api: siteApi({

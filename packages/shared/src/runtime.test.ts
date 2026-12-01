@@ -10,7 +10,7 @@ const env = {
   [ENV.sitesBucket]: 's',
   [ENV.uploadsBucket]: 'u',
   [ENV.tokenKey]: 'alias/k',
-  [ENV.authSecret]: 'secret',
+  [ENV.authParameter]: '/passa/test/auth',
   [ENV.edgeStore]: 'arn:kvs',
 };
 

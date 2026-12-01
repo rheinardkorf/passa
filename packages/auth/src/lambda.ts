@@ -4,7 +4,7 @@
 // viewer's IP comes from CloudFront-Viewer-Address, which viewers can't set.
 import { timingSafeEqual } from 'node:crypto';
 import { KMSClient } from '@aws-sdk/client-kms';
-import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { SSMClient } from '@aws-sdk/client-ssm';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { SESv2Client } from '@aws-sdk/client-sesv2';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -30,7 +30,7 @@ async function build(): Promise<Handler> {
   const env = runtimeEnv();
   const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
   const kms = new KMSClient({});
-  const secrets = await loadAuthSecrets(new SecretsManagerClient({}), env.authSecret);
+  const secrets = await loadAuthSecrets(new SSMClient({}), env.authParameter);
   const [siteKey] = secrets.siteKeys;
   if (!siteKey) throw new Error('no site key');
 
