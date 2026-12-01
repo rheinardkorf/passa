@@ -17,3 +17,11 @@ overrides:
   # typescript-eslint 8.72 wants minimatch ^10 (GHSA-g3hv-75wg-m249, a DoS);
   # 8.73 moves to ^11.0.1 but is younger than minimumReleaseAge. Dev only.
   'minimatch@>=7.0.0 <11.0.1': 11.0.1
+
+# Advisories pnpm audit skips. Remove each once its fix is old enough to install.
+auditConfig:
+  ignoreGhsas:
+    # cross-spawn <7.1.0: command injection on Windows (eslint's, dev only;
+    # CI is Linux). 7.1.0 is younger than minimumReleaseAge until 2026-12-12:
+    # then override 'cross-spawn@>=7.0.0 <7.1.0' to 7.1.x and remove this.
+    - GHSA-ghv9-86vm-4v8m
