@@ -70,7 +70,7 @@ Passa runs no servers, containers or databases all the time, so traffic costs li
 | --- | --- |
 | WAF on `auth.`, if turned on (a web ACL and four rules) | US$9 a month |
 | Route 53 hosted zones | US$0.50 a month each |
-| KMS keys and Secrets Manager secrets | about US$1 a month |
+| KMS keys (auth keys are in Parameter Store, which is free) | about US$1 a month |
 
 WAF is optional and off unless `waf: true` is set in `config.yml` (or for one stage, under `stages.prod`). Passa limits what matters itself either way: sign-in emails per address and per IP (`rateLimits.signinPerEmail`, `signinPerIp`) and client registrations per IP (`registerPerIp`). WAF adds known-bad IP and input blocking, and a per-IP limit on every request to `auth.`. Without it, a flood of requests still reaches CloudFront and Lambda and is billed, which an AWS budget alert catches; set one either way.
 

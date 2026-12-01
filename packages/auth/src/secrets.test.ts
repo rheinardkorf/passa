@@ -3,7 +3,7 @@ import { authSecretsSchema, completeAuthSecrets } from './secrets.ts';
 
 describe('auth secrets', () => {
   it('generates everything for a new deployment', () => {
-    const secrets = completeAuthSecrets('random string from Secrets Manager', 'k1');
+    const secrets = completeAuthSecrets('random string from Parameter Store', 'k1');
     expect(authSecretsSchema.parse(secrets).siteKeys[0]?.kid).toBe('k1');
   });
 
