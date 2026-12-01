@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CARD_FONTS, drawCard, REFUSING, THEME_GUIDE, render, type Rule, type Source } from './index.ts';
+import { cardTree, DEFAULT_CARD_FONTS, drawCard, REFUSING, THEME_GUIDE, render, type Rule, type Source } from './index.ts';
 
 const publicSite: Rule[] = [{ path: '/', access: ['public'] }];
 const build = (sources: Source[], extra: { files?: string[]; rules?: Rule[] } = {}) => {
@@ -403,6 +403,13 @@ describe('social cards (R94–R97)', () => {
     expect(missing.problems.some((p) => p.message.includes('nope.png'))).toBe(true);
     const noFonts = render({ sources: [post('Hi'), { path: '_layouts/card.html', content: '<div>{{title}}</div>' }], rules: publicSite, siteUrl: 'https://demo.example/', cards: { fileHash: () => undefined } });
     expect(noFonts.problems.some((p) => p.message.includes('needs fonts'))).toBe(true);
+  });
+
+  it('shows a title\'s quotes and ampersands as written, not as entities', () => {
+    const r = cards([post('Today\'s tools & "tomorrow\'s" <dependencies>')]);
+    const text = JSON.stringify(cardTree(r.cards?.[0]?.html ?? ''));
+    expect(text).toContain('Today\'s tools & \\"tomorrow\'s\\" <dependencies>');
+    expect(text).not.toMatch(/&(#\d+|#x[0-9a-f]+|amp|quot|lt|gt);/i);
   });
 
   it('draws a card as a 1200×630 PNG with the default fonts', async () => {

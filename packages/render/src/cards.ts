@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
+import { decodeHTML } from 'entities';
 import satori from 'satori';
 import { html as toVNode } from 'satori-html';
 import { INTER_400, INTER_700 } from './default-fonts.ts';
@@ -43,6 +44,18 @@ function loadWasm(): Promise<void> {
   })());
 }
 
+// The card's HTML as Satori's tree. satori-html leaves entities as written, and
+// Mustache writes ' as &#39;, so every string in the tree is decoded here.
+export function cardTree(html: string): unknown {
+  const decode = (v: unknown): unknown => {
+    if (typeof v === 'string') return decodeHTML(v);
+    if (Array.isArray(v)) return v.map(decode);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, decode(x)]));
+    return v;
+  };
+  return decode(toVNode(html));
+}
+
 // Draws one card. Images (<img src>) are the site paths the render listed for
 // the card, embedded from image(path); the HTML names no other kind.
 export async function drawCard(html: string, options: { fonts: CardFont[]; image: (path: string) => Uint8Array | undefined }): Promise<Uint8Array> {
@@ -54,6 +67,6 @@ export async function drawCard(html: string, options: { fonts: CardFont[]; image
     const type = MIME[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
     return `${before}data:${type};base64,${Buffer.from(data).toString('base64')}${after}`;
   });
-  const svg = await satori(toVNode(embedded) as Parameters<typeof satori>[0], { width: CARD_WIDTH, height: CARD_HEIGHT, fonts: options.fonts.map((f) => ({ ...f, data: Buffer.from(f.data) })) });
+  const svg = await satori(cardTree(embedded) as Parameters<typeof satori>[0], { width: CARD_WIDTH, height: CARD_HEIGHT, fonts: options.fonts.map((f) => ({ ...f, data: Buffer.from(f.data) })) });
   return new Resvg(svg, { fitTo: { mode: 'width', value: CARD_WIDTH } }).render().asPng();
 }

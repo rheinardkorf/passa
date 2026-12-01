@@ -84,7 +84,7 @@ export type RenderedPage ={ path: string; html: string; from: string | null; tie
 export type RenderResult = { pages: RenderedPage[]; feed?: string; problems: Problem[]; cards?: Card[]; cardFonts?: string[]; rules?: Rule[]; forms?: FormDefinition[] };
 
 // Changes when the default card or how cards are drawn changes, so every card is drawn again.
-const CARD_FORMAT = 'passa-card-1';
+const CARD_FORMAT = 'passa-card-2';
 // The served name of a card: _card-<hash>.png in its page's folder.
 export const CARD_FILE = /^_card-([0-9a-f]{20})\.png$/;
 
