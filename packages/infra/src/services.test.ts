@@ -52,10 +52,12 @@ describe('services stack', () => {
         Aliases: ['auth.example.com'],
         WebACLId: Match.anyValue(),
         Origins: [Match.objectLike({
-          OriginCustomHeaders: [{ HeaderName: 'x-origin-verify', HeaderValue: Match.objectLike({ 'Fn::Join': Match.arrayWith([Match.arrayWith([Match.stringLikeRegexp('resolve:secretsmanager')])]) }) }],
+          OriginCustomHeaders: [{ HeaderName: 'x-origin-verify', HeaderValue: { Ref: Match.stringLikeRegexp('SsmParameterValue') } }],
         })],
       }),
     });
+    // Resolved from Parameter Store at deploy: the String the Keys custom resource writes.
+    expect(Object.values(services.toJSON().Parameters ?? {})).toContainEqual(expect.objectContaining({ Type: 'AWS::SSM::Parameter::Value<String>', Default: '/passa/prod/origin-verify' }));
   });
 
   it('throttles mcp. and serves it only on its custom domain', () => {
@@ -93,10 +95,14 @@ describe('services stack', () => {
     expect(auth?.Properties.Environment.Variables.PASSA_MAIL_FUNCTION).toEqual({ Ref: expect.stringMatching(/^MailFunction/) });
     const policies = Object.entries(services.findResources('AWS::IAM::Policy')).map(([id, p]) => ({ id, text: JSON.stringify(p) }));
     expect(policies.find((p) => p.id.startsWith('AuthFunction'))?.text).toContain('lambda:InvokeFunction');
-    expect(JSON.stringify(policies)).not.toContain('ssm:GetParameter');
+    expect(JSON.stringify(policies)).not.toContain('smtp-password');
+    // auth. reads its own keys from Parameter Store, and nothing else there.
+    const ssmReaders = policies.filter((p) => p.text.includes('ssm:GetParameter')).map((p) => p.id.replace(/ServiceRole.*/, ''));
+    expect(ssmReaders).toEqual(['AuthFunction']);
+    expect(policies.find((p) => p.id.startsWith('AuthFunction'))?.text).toContain('parameter/passa/prod/auth');
     const smtp = Template.fromStack(addStage(testApp(), parseConfig({ ...exampleConfig(), email: { from: 'Passa <passa@example.com>', provider: 'smtp', smtp: { host: 'smtp.example.com', port: 465, user: 'passa@example.com', passwordParameter: '/passa/prod/smtp-password' } } }), 'prod').services);
     const smtpPolicies = Object.entries(smtp.findResources('AWS::IAM::Policy')).map(([id, p]) => ({ id, text: JSON.stringify(p) }));
-    const reading = smtpPolicies.filter((p) => p.text.includes('ssm:GetParameter')).map((p) => p.id.replace(/ServiceRole.*/, ''));
+    const reading = smtpPolicies.filter((p) => p.text.includes('smtp-password')).map((p) => p.id.replace(/ServiceRole.*/, ''));
     expect(reading).toEqual(['MailFunction']);
     expect(smtpPolicies.find((p) => p.id.startsWith('MailFunction'))?.text).toContain('parameter/passa/prod/smtp-password');
     expect(smtpPolicies.find((p) => p.id.startsWith('MailFunction'))?.text).not.toContain('ses:SendEmail');

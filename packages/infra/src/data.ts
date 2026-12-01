@@ -2,7 +2,7 @@
 // signing key, the auth secrets and the edge's KeyValueStore. Production keeps
 // all of it if the stack is ever deleted; dev doesn't.
 import { authSecretsSchema } from '@passa/auth/secrets';
-import { type Config, eventsTable, mainTable, siteDataTable } from '@passa/shared';
+import { authParameter, type Config, eventsTable, mainTable, originParameter, siteDataTable } from '@passa/shared';
 import { CustomResource, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { KeyValueStore } from 'aws-cdk-lib/aws-cloudfront';
 import { AttributeType, Billing, StreamViewType, TableV2, type TablePropsV2 } from 'aws-cdk-lib/aws-dynamodb';
@@ -46,7 +46,13 @@ export class DataStack extends Stack {
   readonly uploads: Bucket;
   readonly tokenKey: Key;
   readonly tokenKeyAlias: Alias;
-  readonly authSecret: Secret;
+  // The auth keys (a SecureString) and the origin secret CloudFront sends
+  // functions behind it (a String), in Parameter Store.
+  readonly authParameter: string;
+  readonly originParameter: string;
+  // Where the auth keys were kept before Parameter Store: read once, by the
+  // Keys custom resource, to move them. Removed in a later release.
+  readonly legacyAuthSecret: Secret;
   readonly edgeStore: KeyValueStore;
   readonly removalPolicy: RemovalPolicy;
 
@@ -115,24 +121,37 @@ export class DataStack extends Stack {
     this.tokenKey = new Key(this, 'TokenKey', { keySpec: KeySpec.ECC_NIST_P256, keyUsage: KeyUsage.SIGN_VERIFY, description: `${prefix} access tokens`, removalPolicy });
     this.tokenKeyAlias = this.tokenKey.addAlias(`alias/${prefix}-tokens`);
 
-    this.authSecret = new Secret(this, 'AuthSecret', { secretName: `${prefix}-auth`, description: 'Cookie keys for auth. and the edge', removalPolicy });
+    this.legacyAuthSecret = new Secret(this, 'AuthSecret', { secretName: `${prefix}-auth`, description: 'Cookie keys for auth. and the edge (moved to Parameter Store)', removalPolicy });
+    // services and sites imported its ARN until Parameter Store; CloudFormation
+    // won't drop an export still imported, so it stays until they've deployed.
+    this.exportValue(this.legacyAuthSecret.secretArn);
+    this.authParameter = authParameter(props.stage);
+    this.originParameter = originParameter(props.stage);
     this.edgeStore = new KeyValueStore(this, 'EdgeStore', { keyValueStoreName: `${prefix}-edge` });
 
-    // Fills the secret on first deploy and copies the site keys to the edge.
+    // Fills the parameters on first deploy and copies the site keys to the edge.
     const keysFn = nodeFunction(this, 'KeysFunction', {
       entry: 'packages/infra/src/functions/keys.ts',
-      environment: { SECRET_ID: this.authSecret.secretArn, KVS_ARN: this.edgeStore.keyValueStoreArn },
+      environment: {
+        AUTH_PARAMETER: this.authParameter, ORIGIN_PARAMETER: this.originParameter,
+        LEGACY_SECRET_ID: this.legacyAuthSecret.secretArn, KVS_ARN: this.edgeStore.keyValueStoreArn,
+      },
       removalPolicy,
     });
-    this.authSecret.grantRead(keysFn);
-    this.authSecret.grantWrite(keysFn);
+    keysFn.addToRolePolicy(new PolicyStatement({ actions: ['ssm:GetParameter', 'ssm:PutParameter'], resources: [this.parameterArn(this.authParameter), this.parameterArn(this.originParameter)] }));
+    this.legacyAuthSecret.grantRead(keysFn);
     keysFn.addToRolePolicy(kvsWritePolicy(this.edgeStore));
     const provider = new Provider(this, 'KeysProvider', { onEventHandler: keysFn });
     // The field list is a property, so a new field runs it again on deploy.
     new CustomResource(this, 'Keys', {
       serviceToken: provider.serviceToken,
-      properties: { secret: this.authSecret.secretArn, store: this.edgeStore.keyValueStoreArn, fields: Object.keys(authSecretsSchema.shape).join(',') },
+      properties: { auth: this.authParameter, origin: this.originParameter, store: this.edgeStore.keyValueStoreArn, fields: Object.keys(authSecretsSchema.shape).join(',') },
     });
+  }
+
+  // A Parameter Store name (/passa/...) as an ARN, for policies.
+  parameterArn(name: string): string {
+    return this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: name.slice(1) });
   }
 }
 

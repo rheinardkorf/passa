@@ -5,9 +5,9 @@ import { join, relative, resolve } from 'node:path';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { CreateAliasCommand, CreateKeyCommand, KMSClient, NotFoundException } from '@aws-sdk/client-kms';
 import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3';
-import { CreateSecretCommand, ResourceExistsException, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { CreateEmailIdentityCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { ParameterAlreadyExists, PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { createAuthApp, KmsSigningKey, loadAuthSecrets, newAuthSecrets, SesMailer } from '@passa/auth';
 import { createMcpApp, Publisher } from '@passa/mcp';
 import {
@@ -38,7 +38,7 @@ const tables = { main: 'passa-local', events: 'passa-local-events', edge: 'passa
 const buckets = { sites: 'passa-local-sites', uploads: 'passa-local-uploads' };
 const KID = 'local';
 const TOKEN_KEY = 'alias/passa-local-tokens';
-const AUTH_SECRET = 'passa-local-auth';
+const AUTH_PARAMETER = '/passa/local/auth';
 
 const out = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -50,7 +50,7 @@ function wiring() {
   const s3 = new S3Client({ ...aws, forcePathStyle: true });
   const ses = new SESv2Client(aws);
   const kms = new KMSClient(aws);
-  const secrets = new SecretsManagerClient(aws);
+  const ssm = new SSMClient(aws);
   const store = new Store(db, tables.main);
   const edge = new TableEdgeStore(db, tables.edge);
   const events = new Events(db, tables.events, config.retention.eventYears);
@@ -58,7 +58,7 @@ function wiring() {
   // A custom domain locally needs a hosts-file entry pointing it at 127.0.0.1.
   const domainOrigin = (domain: string) => `http://${domain}:${PORT}`;
   const deps = { store, edge, config, events, siteData: new SiteData(db, tables.siteData), files: new SiteFiles(s3, buckets), siteUrl: (id: string) => `${origin(id)}/`, domainUrl: (d: string) => `${domainOrigin(d)}/` };
-  return { config, client, db, s3, ses, kms, secrets, store, edge, events, deps, origin, domainOrigin };
+  return { config, client, db, s3, ses, kms, ssm, store, edge, events, deps, origin, domainOrigin };
 }
 
 // Moto accepts the email but delivers nothing, so it's printed here too.
@@ -74,7 +74,7 @@ function localMailer(w: ReturnType<typeof wiring>): MailProvider {
 }
 
 async function authApp(w: ReturnType<typeof wiring>) {
-  const { cookieKeys, siteKeys } = await loadAuthSecrets(w.secrets, AUTH_SECRET);
+  const { cookieKeys, siteKeys } = await loadAuthSecrets(w.ssm, AUTH_PARAMETER);
   const [siteKey] = siteKeys;
   if (!siteKey) throw new Error('no site key');
   return createAuthApp({
@@ -137,12 +137,12 @@ const commands: Record<string, (w: ReturnType<typeof wiring>, args: string[]) =>
     await w.ses.send(new CreateEmailIdentityCommand({ EmailIdentity: senderDomain(w.config.email.from) }));
     await ensureTokenKey(w.kms);
     try {
-      await w.secrets.send(new CreateSecretCommand({ Name: AUTH_SECRET, SecretString: JSON.stringify(newAuthSecrets(KID)) }));
+      await w.ssm.send(new PutParameterCommand({ Name: AUTH_PARAMETER, Value: JSON.stringify(newAuthSecrets(KID)), Type: 'SecureString' }));
     } catch (err) {
-      if (!(err instanceof ResourceExistsException)) throw err;
+      if (!(err instanceof ParameterAlreadyExists)) throw err;
     }
     // As on deploy: copy the site keys to where the edge reads them.
-    for (const { kid, secret } of (await loadAuthSecrets(w.secrets, AUTH_SECRET)).siteKeys) await w.edge.set(signingKeyKey(kid), secret);
+    for (const { kid, secret } of (await loadAuthSecrets(w.ssm, AUTH_PARAMETER)).siteKeys) await w.edge.set(signingKeyKey(kid), secret);
     const admins = await bootstrapAdmins(w.store, w.config.admins);
     out(`Ready. Admins: ${admins.map((u) => u.email).join(', ')}`);
   },

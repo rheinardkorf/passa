@@ -3,7 +3,8 @@
 // origin header. mcp.<domain>: an API Gateway HTTP API with throttling, on its
 // custom domain only (R20, R21).
 import { type Config, ENV, senderAddress } from '@passa/shared';
-import { Duration, SecretValue, Stack, type StackProps } from 'aws-cdk-lib';
+import { Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import { DomainName, HttpApi, HttpStage } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { Certificate, CertificateValidation, type ICertificate } from 'aws-cdk-lib/aws-certificatemanager';
@@ -78,7 +79,7 @@ export class ServicesStack extends Stack {
       [ENV.sitesBucket]: data.sites.bucketName,
       [ENV.uploadsBucket]: data.uploads.bucketName,
       [ENV.tokenKey]: data.tokenKeyAlias.aliasName,
-      [ENV.authSecret]: data.authSecret.secretArn,
+      [ENV.authParameter]: data.authParameter,
       [ENV.edgeStore]: data.edgeStore.keyValueStoreArn,
       [ENV.configurationSet]: mail.configurationSetName,
       [ENV.malwareScan]: '1',
@@ -94,7 +95,7 @@ export class ServicesStack extends Stack {
     });
     data.table.grantReadWriteData(auth);
     data.events.grantWriteData(auth);
-    data.authSecret.grantRead(auth);
+    auth.addToRolePolicy(new PolicyStatement({ actions: ['ssm:GetParameter'], resources: [data.parameterArn(data.authParameter)] }));
     data.tokenKey.grant(auth, 'kms:Sign', 'kms:GetPublicKey', 'kms:DescribeKey');
     // Sends Passa's email in the background (M5 R145), with the provider config
     // chooses (R140): auth. hands it each message without waiting.
@@ -127,8 +128,8 @@ export class ServicesStack extends Stack {
     mailer.grantInvoke(auth);
     const authUrl = auth.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
 
-    // The origin header's value stays in Secrets Manager; CloudFormation resolves it at deploy.
-    const originVerify = SecretValue.secretsManager(data.authSecret.secretArn, { jsonField: 'originVerify' }).unsafeUnwrap();
+    // The origin header's value, from Parameter Store; CloudFormation resolves it at deploy.
+    const originVerify = StringParameter.valueForStringParameter(this, data.originParameter);
     this.authDistribution = new Distribution(this, 'AuthDistribution', {
       comment: `Passa ${props.stage} auth.`,
       domainNames: [`auth.${domain}`],
