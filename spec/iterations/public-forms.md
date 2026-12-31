@@ -180,12 +180,14 @@ email ─► GET  /_passa/api/forms/waitlist/confirm?t=… ─► a page with a 
 5. **A separate switch from forms,** because taking answers and sending mail for strangers is a bigger step than forms for people the site already trusts.
 6. **Notify before webhooks.** An owner with a landing page needs to know someone signed up; a webhook is for passing it on, which comes next.
 
-## Open questions
+## Future work
 
-- Should a confirmed sign-up also be able to join a membership tier (`join: family`), making a waitlist the way into a members-only site?
-- Is 24 hours right for pending answers, and 1 an hour / 3 a day right for confirmation emails?
-- Should the confirmation email's subject and opening line be the owner's to write (`confirm_subject`), within limits, or always Passa's?
-- Should `notify` go to the owner only, or to a list of addresses (shared with co-owners when sites have them)?
+Decided for this iteration, and left to grow later:
+
+- **Joining a tier by signing up** (`join: <tier>`): a confirmed sign-up becomes a site member (M6), making a waitlist the way into a members-only site.
+- **Tuning the limits:** pending answers expire after 24 hours, and confirmation emails are limited to 1 an hour and 3 a day per address. These are config (R290), to be adjusted from use.
+- **The confirmation email's wording:** always Passa's, naming the site and form. Owners may later write its subject and opening line, within limits.
+- **Who `notify` tells:** the site's owner only. A list of addresses, or co-owners once sites have them, later.
 
 ## Starting values
 
