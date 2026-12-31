@@ -43,10 +43,13 @@ describe('config', () => {
     const rest: Record<string, unknown> = { ...example };
     delete rest.siteApi;
     const devOnly = parseConfig({ ...rest, stages: { dev: { siteApi: { forms: true } } } });
-    expect([parseConfig(rest).siteApi, stageConfig(devOnly, 'dev').siteApi, stageConfig(devOnly, 'prod').siteApi]).toEqual([{ forms: false }, { forms: true }, { forms: false }]);
+    expect([parseConfig(rest).siteApi, stageConfig(devOnly, 'dev').siteApi, stageConfig(devOnly, 'prod').siteApi]).toEqual([{ forms: false, reservedConcurrency: 10 }, { forms: true, reservedConcurrency: 10 }, { forms: false, reservedConcurrency: 10 }]);
     const allButProd = parseConfig({ ...rest, siteApi: { forms: true }, stages: { prod: { siteApi: { forms: false } } } });
     expect([stageConfig(allButProd, 'dev').siteApi.forms, stageConfig(allButProd, 'prod').siteApi.forms]).toEqual([true, false]);
     expect(() => parseConfig({ ...rest, siteApi: { comments: true } })).toThrow();
+    const reserved = parseConfig({ ...rest, siteApi: { forms: true, reservedConcurrency: 20 }, stages: { dev: { siteApi: { reservedConcurrency: 5 } } } });
+    expect([stageConfig(reserved, 'prod').siteApi, stageConfig(reserved, 'dev').siteApi]).toEqual([{ forms: true, reservedConcurrency: 20 }, { forms: true, reservedConcurrency: 5 }]);
+    expect(() => parseConfig({ ...rest, siteApi: { reservedConcurrency: 0 } })).toThrow();
   });
 
   it('reads the sender’s address and domain', () => {
