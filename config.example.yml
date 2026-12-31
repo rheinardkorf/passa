@@ -100,6 +100,12 @@ siteApi:
   # Forms (```form blocks): signed-in viewers' answers, which owners read with
   # passa responses.
   forms: false
+  # Concurrent runs reserved for the site API's function, which also caps it:
+  # its function URL refuses calls that don't come through CloudFront, but
+  # each one still runs. AWS keeps 100 of the account's Lambda concurrency
+  # unreserved, so new accounts (which start at 10) need it raised in Service
+  # Quotas first.
+  reservedConcurrency: 10
 
 # What one site's forms may hold, and how fast one person may answer them.
 forms:
