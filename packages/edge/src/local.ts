@@ -44,7 +44,7 @@ const out = (line: string) => process.stdout.write(`${line}\n`);
 
 function wiring() {
   // Locally, every site API interaction is on.
-  const config = { ...loadConfigFile(existsSync('config.yml') ? 'config.yml' : 'config.example.yml'), siteApi: { forms: true } };
+  const config = { ...loadConfigFile(existsSync('config.yml') ? 'config.yml' : 'config.example.yml'), siteApi: { forms: true, reservedConcurrency: 10 } };
   const client = new DynamoDBClient(aws);
   const db = DynamoDBDocumentClient.from(client, { marshallOptions: { removeUndefinedValues: true } });
   const s3 = new S3Client({ ...aws, forcePathStyle: true });

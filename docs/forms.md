@@ -120,6 +120,8 @@ siteApi:
 
 or for one stage, such as `stages.dev.siteApi.forms: true`, then deploy. While forms are off, Passa doesn't deploy what answers them, and refuses to publish a page with a form block, saying why. Turning them off again keeps the answers already sent, which owners can still read and delete. The limits above are `forms` in the same file.
 
+The function that answers forms has 10 concurrent runs reserved (`siteApi.reservedConcurrency`), which is also the most it can run at once. That keeps calls made straight to its address, which it refuses but still runs, from using the account's whole Lambda concurrency. AWS keeps 100 of an account's concurrency unreserved, so new accounts, which start at 10, need their "Concurrent executions" quota raised in Service Quotas first; the deploy fails until then.
+
 ## How it works
 
 The page holds only the form's place and its fallback. Once the page loads, it asks Passa for the form, which Passa builds from the form as published: empty, or filled with the person's answer. Sending it goes to Passa the same way, at the site's own address, `/_passa/api/forms/<id>`. People who can't answer get nothing back, so the fallback stays; Passa answers the same whether the form doesn't exist or they can't answer it, so nobody can find out which forms a site has.
