@@ -26,6 +26,7 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | Milestone | State |
 | --- | --- |
 | Site features | Spec to write, before a second publisher or comments: admins choose which sites have which site API features (forms now, comments later), with a default for new sites in the config. Enforced at publishing and, through the site's edge record, by the API, so turning a feature off stops it at once and keeps what was sent. Sites with forms published keep them |
+| [Site isolation and limits](iterations/site-isolation.md) | Draft: one site can't take down the others or run up the bill. Every shared pool gets a per-site share, a deployment cap and per-site counts; first for site mail, the site API's concurrency and spend. Before public forms go to production |
 | [M9: Self-hosted](iterations/m9-self-hosted.md) | Draft from an earlier roadmap, to be revised for M3–M8 before work starts |
 | MFA: two-step sign-in | Draft, parked, not yet in the repo: a second factor for publishers and admins |
 | [Not-found pages](iterations/not-found-pages.md) | Draft: a site's own 404 page, through one miss handler that AWS, self-hosted and `passa serve` all call |
