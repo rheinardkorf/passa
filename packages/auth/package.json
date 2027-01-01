@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "@passa/mcp": "workspace:*",
-    "@types/aws-lambda": "8.10.164",
+    "@types/aws-lambda": "8.10.165",
     "@types/express": "5.0.6",
     "@types/oidc-provider": "9.16.1"
   },
