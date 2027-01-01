@@ -76,11 +76,20 @@ class Browser {
 }
 
 // What Moto's SES holds for an address. Slow (it dumps all of Moto's state),
-// so most tests use the record above instead.
+// so most tests use the record above instead. The dump covers every service,
+// and fails (an HTML 500) when another test file changes Moto's DynamoDB state
+// while it's being written, so a failed dump is asked for again.
 async function motoEmails(to: string): Promise<{ subject: string; body: string }[]> {
   type Message = { destinations: { ToAddresses: string[] }; subject: string; body: string };
-  const data = (await (await fetch(`${endpoint}/moto-api/data.json`)).json()) as { ses: { Message: Message[] } };
-  return data.ses.Message.filter((m) => m.destinations.ToAddresses.includes(to));
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${endpoint}/moto-api/data.json`);
+    if (res.ok) {
+      const data = (await res.json()) as { ses: { Message: Message[] } };
+      return data.ses.Message.filter((m) => m.destinations.ToAddresses.includes(to));
+    }
+    if (attempt === 5) throw new Error(`Moto's data dump failed ${attempt} times: ${res.status}`);
+    await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
+  }
 }
 
 // Where a continuingPage moves on to.
