@@ -14,12 +14,11 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | [M5: Sharing](iterations/m5-sharing.md) | Sharing a path with a person by email, mail providers, admin users |
 | [M6: Membership](iterations/m6-membership.md) | Tiers of members, access in a site's files, start and end dates |
 | [M7: Fragments and sign-in](iterations/m7-fragments.md) | Parts of a page loaded only for those allowed to see them, and a login block. Demo passed on dev and production 2026-11-30 |
+| [M8: Forms](iterations/m8-forms.md) | Forms on Markdown pages for signed-in viewers, answered once, editable or many times, read by owners through tools and the CLI: the first site API. Demo passed on dev 2026-11-30 and production 2026-12-31, with 10 concurrent runs reserved for the API (`siteApi.reservedConcurrency`) |
 
 ## In progress
 
-| Milestone | State |
-| --- | --- |
-| [M8: Forms](iterations/m8-forms.md) | Steps 1–4 built; the demo passed on dev 2026-11-30. Off unless a deployment turns it on (`siteApi.forms`). Production waits for the Lambda concurrency increase, then a reservation for the site API |
+Nothing at the moment.
 
 ## Next
 
@@ -27,6 +26,7 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | --- | --- |
 | [Public forms](iterations/public-forms.md) | Draft, next: forms anyone can answer without sign-in, for landing pages. Open (anyone, any number of times) or confirmed (double opt-in by email, one answer per address), with an `email` field type, `notify` emails for owners, and abuse limits (per IP, honeypot, pending cap, confirmation email limits). Its own switch, `siteApi.publicForms`. Webhooks follow |
 | Site features | Spec to write, before a second publisher or comments: admins choose which sites have which site API features (forms now, comments later), with a default for new sites in the config. Enforced at publishing and, through the site's edge record, by the API, so turning a feature off stops it at once and keeps what was sent. Sites with forms published keep them |
+| [Site domains](iterations/site-domains.md) | Draft: several site domains (`example-sites.com`, `club.example.org`), each with what `example-sites.com` has today. Publishers are granted domains as `publisher` or `admin`, with a default; names are per domain; sites can move between domains. Domains are added and retired by deploy, and a retired domain is kept until a cleanup command removes it |
 | [M9: Self-hosted](iterations/m9-self-hosted.md) | Draft from an earlier roadmap, to be revised for M3–M8 before work starts |
 | MFA: two-step sign-in | Draft, parked, not yet in the repo: a second factor for publishers and admins |
 | [Not-found pages](iterations/not-found-pages.md) | Draft: a site's own 404 page, through one miss handler that AWS, self-hosted and `passa serve` all call |
@@ -49,6 +49,16 @@ The fix:
 1. An A/ALIAS pointer counts only if its addresses overlap the CloudFront endpoint's, or reverse-resolve to `*.cloudfront.net`. Otherwise it's reported with what it resolves to now and what to change.
 2. For DNS outside Route 53, `domain add` prints every record once, marking those already right, not only the missing ones.
 3. Tests: an apex resolving elsewhere, resolving correctly, and a CloudFront address found by reverse lookup.
+
+### Sites keep an older Passa's render until their content changes
+
+Found 2026-12-02, after the social card entity fix (#88). A site renders again when its files, access rules, name or domain change, never when Passa's renderer, default theme or card format do. `beginUpload` (`packages/mcp/src/publisher.ts`) answers `up_to_date` when the folder's files match the current version, and a version doesn't record what rendered it, so a sync of an unchanged folder keeps the old pages and cards. The fixed card only appeared after syncing with a CLI whose cards had new names; editing any file also works.
+
+The fix:
+
+1. A version records its renderer: a stamp that changes with anything that changes rendered output, including `CARD_FORMAT`.
+2. A sync whose folder matches the current version, but whose version has an older stamp (or none), publishes it again instead of answering `up_to_date`, and says it was rendered again with a newer Passa.
+3. Tests: an unchanged folder with the current stamp is up to date; with an older or missing stamp, it's rendered again, once.
 
 ## Later
 
