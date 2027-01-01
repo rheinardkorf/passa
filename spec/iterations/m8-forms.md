@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Approved 2026-11-07 (PR #60) |
+| **Status** | Done 2026-12-31: demo passed on dev (2026-11-30) and production. Approved 2026-11-07 (PR #60) |
 | **Owner** | Rheinard Korf (product and technical decisions) |
 | **Spec depth** | Full: the first site API, so the first time a site's pages write data, through a new origin behind CloudFront |
 | **Security-relevant** | Yes: accepts writes from site pages, stores what viewers send, and gives owners a way to read it |
