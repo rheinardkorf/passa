@@ -292,9 +292,12 @@ describe('changing sites (R106–R110)', () => {
     expect(r).toMatchObject({ invite_sent: true, member: { email: 'sam@example.com', tier: 'gold', expires_at: expect.any(String) } });
     expect(await listMembers(target, { dir })).toMatchObject({ tiers: ['gold'], members: [{ email: 'sam@example.com', last_used: 'never' }] });
 
-    await share(target, 'kim@example.com', { dir, ask: answering(true).ask, path: '/lessons/', from: '2027-01-01' });
+    // A start a month ahead, whenever the test runs; a share lasts 90 days from its start.
+    const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    const from = day(Date.now() + 30 * 86_400_000);
+    await share(target, 'kim@example.com', { dir, ask: answering(true).ask, path: '/lessons/', from });
     const shares = await listShares(server, { dir, siteId: target.siteId });
-    expect(shares).toMatchObject([{ email: 'kim@example.com', starts_at: '2027-01-01T00:00:00.000Z', expires_at: '2027-04-01T00:00:00.000Z' }]);
+    expect(shares).toMatchObject([{ email: 'kim@example.com', starts_at: `${from}T00:00:00.000Z`, expires_at: `${day(Date.parse(from) + 90 * 86_400_000)}T00:00:00.000Z` }]);
 
     expect(await removeMember(target, 'sam@example.com', { dir })).toMatchObject({ removed: 1 });
     expect((await listMembers(target, { dir })).members).toEqual([]);

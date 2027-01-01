@@ -99,7 +99,7 @@ describe('forms and responses for owners (R190)', () => {
 
 describe('a deployment without forms', () => {
   it('refuses to publish a form, and says how to turn forms on', async () => {
-    const server = createServer({ ...env, config: { ...env.config, siteApi: { forms: false } } }, { userId: 'alice' }, () => undefined);
+    const server = createServer({ ...env, config: { ...env.config, siteApi: { ...env.config.siteApi, forms: false } } }, { userId: 'alice' }, () => undefined);
     const client = new Client({ name: 'test', version: '0.0.0' });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(serverSide), client.connect(clientSide)]);

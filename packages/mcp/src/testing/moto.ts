@@ -25,7 +25,7 @@ export const testConfig: Config = {
   reservedNames: ['blog'],
   domains: { zones: [], namesPerTenant: 10 },
   retention: { versionDays: 30, monthEndMonths: 24, timeZone: 'UTC', eventYears: 7 },
-  siteApi: { forms: true },
+  siteApi: { forms: true, reservedConcurrency: 10 },
   forms: { responseBytes: 16_384, formsPerSite: 50, responsesPerSite: 20_000, manyPerPerson: 100, perMinute: 10 },
   cdnAllowlist: ['cdn.jsdelivr.net'],
 };
