@@ -24,6 +24,7 @@ Nothing at the moment.
 
 | Milestone | State |
 | --- | --- |
+| [Public forms](iterations/public-forms.md) | Draft, next: forms anyone can answer without sign-in, for landing pages. Open (anyone, any number of times) or confirmed (double opt-in by email, one answer per address), with an `email` field type, `notify` emails for owners, and abuse limits (per IP, honeypot, pending cap, confirmation email limits). Its own switch, `siteApi.publicForms`. Webhooks follow |
 | Site features | Spec to write, before a second publisher or comments: admins choose which sites have which site API features (forms now, comments later), with a default for new sites in the config. Enforced at publishing and, through the site's edge record, by the API, so turning a feature off stops it at once and keeps what was sent. Sites with forms published keep them |
 | [Site domains](iterations/site-domains.md) | Draft: several site domains (`example-sites.com`, `club.example.org`), each with what `example-sites.com` has today. Publishers are granted domains as `publisher` or `admin`, with a default; names are per domain; sites can move between domains. Domains are added and retired by deploy, and a retired domain is kept until a cleanup command removes it |
 | [M9: Self-hosted](iterations/m9-self-hosted.md) | Draft from an earlier roadmap, to be revised for M3–M8 before work starts |
