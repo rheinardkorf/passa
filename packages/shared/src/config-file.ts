@@ -45,11 +45,14 @@ const domains = z.strictObject({
 
 // The site API's interactions (M8), each off until a deployment turns it on.
 // Off, its infrastructure isn't deployed and publishing refuses its blocks.
-const siteApi = z.strictObject({ forms: z.boolean().default(false) });
+// reservedConcurrency caps the API's Lambda, so calls straight to its function
+// URL (refused, but still run) can't use the account's whole concurrency.
+const reservedConcurrency = z.number().int().positive();
+const siteApi = z.strictObject({ forms: z.boolean().default(false), reservedConcurrency: reservedConcurrency.default(10) });
 
 const stageOverrides = z.strictObject({
   domain: domainName.optional(),
-  siteApi: z.strictObject({ forms: z.boolean().optional() }).optional(),
+  siteApi: z.strictObject({ forms: z.boolean().optional(), reservedConcurrency: reservedConcurrency.optional() }).optional(),
   waf: z.boolean().optional(),
   siteDomain: domainName.optional(),
   email: email.optional(),
@@ -99,7 +102,7 @@ export const configSchema = z.strictObject({
     // Sharing invites each publisher may send in a day (M5 R134).
     invitesPerDay: z.number().int().positive().default(50),
   }),
-  siteApi: siteApi.default({ forms: false }),
+  siteApi: siteApi.default({ forms: false, reservedConcurrency: 10 }),
   // Forms (M8 R192): what one site's forms may hold, and how fast one person
   // may answer them.
   forms: z.strictObject({

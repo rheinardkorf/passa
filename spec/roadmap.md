@@ -14,12 +14,11 @@ Each milestone has a spec in [`iterations/`](iterations/), written and approved 
 | [M5: Sharing](iterations/m5-sharing.md) | Sharing a path with a person by email, mail providers, admin users |
 | [M6: Membership](iterations/m6-membership.md) | Tiers of members, access in a site's files, start and end dates |
 | [M7: Fragments and sign-in](iterations/m7-fragments.md) | Parts of a page loaded only for those allowed to see them, and a login block. Demo passed on dev and production 2026-11-30 |
+| [M8: Forms](iterations/m8-forms.md) | Forms on Markdown pages for signed-in viewers, answered once, editable or many times, read by owners through tools and the CLI: the first site API. Demo passed on dev 2026-11-30 and production 2026-12-31, with 10 concurrent runs reserved for the API (`siteApi.reservedConcurrency`) |
 
 ## In progress
 
-| Milestone | State |
-| --- | --- |
-| [M8: Forms](iterations/m8-forms.md) | Steps 1–4 built; the demo passed on dev 2026-11-30. Off unless a deployment turns it on (`siteApi.forms`). Production waits for the Lambda concurrency increase, then a reservation for the site API |
+Nothing at the moment.
 
 ## Next
 

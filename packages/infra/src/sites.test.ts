@@ -91,6 +91,14 @@ describe('sites stack', () => {
     expect(host?.Properties.FunctionCode).toContain("request.headers['x-passa-host']");
   });
 
+  it('reserves the site API\'s concurrency, which also caps what direct calls to its URL can run', () => {
+    const fn = Object.entries(withForms.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith('SiteApiFunction'));
+    expect(fn?.[1].Properties.ReservedConcurrentExecutions).toBe(10);
+    const custom = Template.fromStack(addStage(testApp(), parseConfig({ ...exampleConfig(), stages: { prod: { siteApi: { forms: true, reservedConcurrency: 25 } } } }), 'prod').sites);
+    const other = Object.entries(custom.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith('SiteApiFunction'));
+    expect(other?.[1].Properties.ReservedConcurrentExecutions).toBe(25);
+  });
+
   it('gives the site API forms\' definitions and its own table, and nothing else of the sites (M8 security)', () => {
     const fn = Object.entries(withForms.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith('SiteApiFunction'));
     expect(Object.keys(fn?.[1].Properties.Environment.Variables ?? {}).sort()).toEqual(['NODE_OPTIONS', 'PASSA_CONFIG', 'PASSA_EDGE_STORE', 'PASSA_ORIGIN_PARAMETER', 'PASSA_SITES_BUCKET', 'PASSA_SITE_DATA_TABLE']);

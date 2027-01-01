@@ -118,7 +118,7 @@ export class SitesStack extends Stack {
 
     // The site API (M8): forms on every site host, at /_passa/api/*, deployed
     // only when the config turns an interaction on (siteApi).
-    const siteApi = Object.values(config.siteApi).some(Boolean) ? this.#siteApi(props, headers) : undefined;
+    const siteApi = config.siteApi.forms ? this.#siteApi(props, headers) : undefined;
 
     const serving: DistributionProps = {
       httpVersion: HttpVersion.HTTP2_AND_3,
@@ -266,6 +266,7 @@ export class SitesStack extends Stack {
       },
       memorySize: 512,
       timeout: Duration.seconds(10),
+      reservedConcurrentExecutions: config.siteApi.reservedConcurrency,
       edgeHandler: true,
       removalPolicy: data.removalPolicy,
     });

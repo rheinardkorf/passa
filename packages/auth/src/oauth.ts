@@ -106,7 +106,7 @@ export function createProvider(deps: OAuthDeps, signin: SignIn): Provider {
       externalSigningSupport: { enabled: true, ack: 'experimental-01' },
       clientIdMetadataDocument: {
         enabled: true,
-        ack: 'draft-02',
+        ack: 'draft-03',
         allowFetch: async (_ctx, clientId) => allowClientIdUrl(clientId),
       },
       resourceIndicators: {
