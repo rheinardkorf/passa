@@ -17,8 +17,9 @@ const NAME = /^(?=[a-z0-9-]{2,40}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Custom domains (shared/domains.ts, checkDomain): lowercase hostnames.
 const DOMAIN = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
 // Same characters as publishable paths. Anything else (including %-escapes,
-// "..", dotfiles and empty segments) can't match a published file.
-const PATH = /^(\/[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*)*\/?$/;
+// "..", dotfiles and empty segments) can't match a published file. The one dot
+// folder is the site's own /.well-known/ (RFC 8615), at the top.
+const PATH = /^(\/\.well-known(?=\/|$))?(\/[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*)*\/?$/;
 const HANDOFF = '/_passa/session';
 // Passa's copy of HTMX (M7 R173), the same file for every site whatever its
 // rules, stored outside every site. render's HTMX names the same path, and

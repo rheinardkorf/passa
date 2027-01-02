@@ -127,6 +127,17 @@ describe.each([['source', async () => loadHandler()], ['minified build', loadMin
       expect([result.cookies, result.querystring]).toEqual([{}, {}]);
     });
 
+    it('serves the site\'s own /.well-known/ folder, under the rules like any other (RFC 8615)', async () => {
+      await rules([['/.well-known/', 'p']]);
+      expect(await rewrite(request('/.well-known/security.txt'))).toBe(`/${SITE}/${VERSION}/.well-known/security.txt`);
+      expect(await rewrite(request('/.well-known/'))).toBe(`/${SITE}/${VERSION}/.well-known/index.html`);
+      // The rest of the site stays private.
+      expect((await response(request('/'))).headers.location?.value).toBe(signinFor('/'));
+      for (const uri of ['/.well-known/.env', '/docs/.well-known/security.txt', '/.well-knownx/a.txt', '/.Well-Known/security.txt']) {
+        expect((await response(request(uri))).statusCode, uri).toBe(404);
+      }
+    });
+
     it('keeps a private folder inside a public site private, matching the path as served', async () => {
       await rules([['/notes/', 'x'], ['/', 'p']]);
       for (const uri of ['/notes/', '/notes', '/notes/a.html']) expect((await response(request(uri))).headers.location?.value, uri).toBe(signinFor(uri));

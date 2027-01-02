@@ -76,6 +76,27 @@ On AWS, each custom domain is a name on a CloudFront *tenant*, which holds one c
 
 A private site works at its domain the same way: visitors sign in, and their site cookie is set for that domain. A public site's pages can be indexed at its primary domain, as at a name; aliases and the old addresses only redirect.
 
+## security.txt and other .well-known files
+
+Some files are read by other programs at a fixed address on a domain rather than linked from pages: `/.well-known/security.txt`, which tells people how to report a security problem ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116)), is the common one. Put them in a `.well-known/` folder at the top of the site:
+
+```
+my-site/
+  index.md
+  .well-known/
+    security.txt
+```
+
+It's the one dot folder Passa publishes. Dotfiles inside it, and `.well-known` folders anywhere else in the site, are still skipped. Its files follow the site's rules like any other, so on a private site give the folder a public rule of its own:
+
+```yaml
+access:
+  /: private
+  /.well-known/: [public]
+```
+
+Its files need a type Passa publishes, such as `.txt` or `.json`; a file with no extension can't be published yet.
+
 ## A domain under Passa's own
 
 A site at a subdomain of Passa's own domain (the one `auth.` and `mcp.` are on) is allowed, but the command warns about it: the site is then *same-site* with sign-in. Passa doesn't rely on that boundary, but a separate domain keeps it as an extra layer. See [[Security]].

@@ -88,15 +88,18 @@ describe('publish, update and rollback', () => {
     expect((await contents(call, first.site_id, second.current_version))['index.html']).toContain('v2');
   });
 
-  it('returns binary files as download links, never inline, and skips dotfiles', async () => {
+  it('returns binary files as download links, never inline, and skips dotfiles but keeps .well-known/', async () => {
     const call = await as('alice');
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
     const r = (await call('publish', {
-      files: [...page('<img src="dot.png">'), { path: 'dot.png', content: png.toString('base64'), encoding: 'base64' }, { path: '.env', content: 'SECRET=1' }],
+      files: [...page('<img src="dot.png">'), { path: 'dot.png', content: png.toString('base64'), encoding: 'base64' }, { path: '.env', content: 'SECRET=1' },
+        { path: '.well-known/security.txt', content: 'Contact: mailto:security@example.com\n' }, { path: '.well-known/.DS_Store', content: 'x' }],
       title: 'With an image',
     })).json();
-    expect(r.skipped).toEqual(['.env']);
-    expect(((await call('get_site', { site_id: r.site_id })).json().files as SiteFile[]).map((f) => f.path)).toEqual(['dot.png', 'index.html']);
+    expect(r.skipped).toEqual(['.env', '.well-known/.DS_Store']);
+    expect(((await call('get_site', { site_id: r.site_id })).json().files as SiteFile[]).map((f) => f.path)).toEqual(['.well-known/security.txt', 'dot.png', 'index.html']);
+    const [txt] = (await call('get_files', { site_id: r.site_id, paths: ['.well-known/security.txt'] })).json().files as SiteFile[];
+    expect(txt).toMatchObject({ content_type: 'text/plain; charset=utf-8' });
     const [image] = (await call('get_files', { site_id: r.site_id, paths: ['dot.png'] })).json().files as SiteFile[];
     expect(image).toMatchObject({ content_type: 'image/png', size: png.length, sha256: sha256(png), download_url: expect.any(String) });
     expect(image?.content).toBeUndefined();

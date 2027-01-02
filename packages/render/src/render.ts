@@ -119,7 +119,8 @@ type FrontMatter = Record<string, unknown>;
 // Tier names (shared/rules.ts TIER_NAME), and the words rules reserve.
 const TIER_NAME = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/;
 const RESERVED = ['public', 'private', 'shared'];
-const RULE_PATH = /^\/(?:[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*\/)*$/;
+// The same as shared/rules.ts RULE_PATH, /.well-known/ included.
+const RULE_PATH = /^\/(?:\.well-known\/)?(?:[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*\/)*$/;
 
 // One access value from _site.yml or front matter: private, public, or a list
 // of named tiers (or [public]); a reason when it can't be used.

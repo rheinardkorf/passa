@@ -50,8 +50,9 @@ export const MAX_RULE_PATH = 200;
 export const MAX_EDGE_RULES_BYTES = 850;
 
 // "/" or folders ending in "/", from the same characters as publishable paths.
-// No dotfile folders, since nothing under them is published.
-const RULE_PATH = /^\/(?:[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*\/)*$/;
+// No dotfile folders, since nothing under them is published, except the site's
+// own /.well-known/ (RFC 8615), which is.
+const RULE_PATH = /^\/(?:\.well-known\/)?(?:[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*\/)*$/;
 
 const byLength = (a: Rule, b: Rule) => b.path.length - a.path.length;
 

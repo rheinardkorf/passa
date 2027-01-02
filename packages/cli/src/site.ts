@@ -46,6 +46,7 @@ export type Build = {
 };
 
 const SKIP = new Set(['node_modules']);
+const WELL_KNOWN = '.well-known';
 
 const toPosix = (p: string) => p.split(sep).join('/');
 
@@ -54,11 +55,14 @@ const toPosix = (p: string) => p.split(sep).join('/');
 export const BUILD_MARKER = '.passa-build';
 
 // A site folder's files: no dotfiles, node_modules, or folders passa render built.
+// The site's own .well-known/ folder (RFC 8615), at its top, is the one dot
+// folder that's published, for files such as security.txt.
 export function walk(root: string, ignore?: string): string[] {
   const out: string[] = [];
   const visit = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
+      const wellKnown = dir === root && entry.name === WELL_KNOWN && entry.isDirectory();
+      if ((entry.name.startsWith('.') && !wellKnown) || SKIP.has(entry.name)) continue;
       const full = join(dir, entry.name);
       if (ignore && (full === ignore || full.startsWith(ignore + sep))) continue;
       if (entry.isDirectory() && existsSync(join(full, BUILD_MARKER))) continue;
@@ -193,6 +197,15 @@ export function buildSite(root: string, options: BuildOptions = {}): Build {
       if (target.endsWith('.css') || target.endsWith('.html')) queue.push({ from: target, text: read(target), css: target.endsWith('.css') });
     }
   }
+  // The site's .well-known/ files (RFC 8615), such as security.txt, are read by
+  // other programs at known paths rather than linked from pages, so they're kept
+  // whenever the site's rules make them public (or everything is being built).
+  const effective = result.rules ?? rules;
+  const isPublic = (path: string) => {
+    const rule = [...effective].sort((a, b) => b.path.length - a.path.length).find((r) => `/${path}`.startsWith(r.path));
+    return !!rule && rule.access !== 'private' && rule.access.includes('public');
+  };
+  for (const path of plain) if (path.startsWith(`${WELL_KNOWN}/`) && (access === 'everything' || isPublic(path))) files.add(path);
   if (feed && access === 'everything') feed = undefined; // a feed is for publishing, and this build isn't safe to publish
 
   return {

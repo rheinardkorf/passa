@@ -76,7 +76,7 @@ There's no default server: you always name the deployment you sign in to.
 | `passa rollback <site> [version]` | Restores a version; by default, the one before the current one |
 | `passa delete <site> [--now]` | Deletes a site, after a grace period or at once |
 
-`<site>` is a site ID, a site's name, or a folder linked to a site. A linked folder has a `.passa/site.yml` file naming its server and site; dotfiles are never published.
+`<site>` is a site ID, a site's name, or a folder linked to a site. A linked folder has a `.passa/site.yml` file naming its server and site; dotfiles are never published, except a `.well-known/` folder at the site's top (see [[Custom domains]]).
 
 `sync` only uploads files that changed, and draws the social cards for the site's public pages first, so Passa needn't. `--base` refuses the sync if the site has changed since the folder was last synced or pulled; `--no-cards` skips drawing cards.
 

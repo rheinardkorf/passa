@@ -8,6 +8,8 @@ const tiers = (path: string, ...names: string[]): Rule => ({ path, access: names
 describe('checkRules', () => {
   it('accepts / and folders ending in /', () => {
     expect(checkRules([pub('/'), priv('/notes/'), pub('/a/b-c_d.e~f@g+h/')])).toEqual([]);
+    // The site's own /.well-known/, so a private site can make security.txt public.
+    expect(checkRules([priv('/'), pub('/.well-known/')])).toEqual([]);
     expect(checkRules([])).toEqual([]);
   });
 
@@ -20,6 +22,8 @@ describe('checkRules', () => {
       pub('//'),
       pub('/../'),
       pub('/.git/'),
+      pub('/docs/.well-known/'),
+      pub('/.well-known/.x/'),
       pub('/a%2F/'),
       pub('/docs/*'),
     ])).toEqual([
@@ -30,6 +34,8 @@ describe('checkRules', () => {
       '"//": use / or a folder ending in /, such as /docs/',
       '"/../": use / or a folder ending in /, such as /docs/',
       '"/.git/": use / or a folder ending in /, such as /docs/',
+      '"/docs/.well-known/": use / or a folder ending in /, such as /docs/',
+      '"/.well-known/.x/": use / or a folder ending in /, such as /docs/',
       '"/a%2F/": use / or a folder ending in /, such as /docs/',
       '"/docs/*": use / or a folder ending in /, such as /docs/',
     ]);
