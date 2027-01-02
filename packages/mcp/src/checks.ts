@@ -88,6 +88,8 @@ export const cardHash = (path: string) => CARD_PATH.exec(path)?.[1];
 // Validates one path. Dotfiles (any segment starting with ".") are skipped,
 // not refused, so agents can publish a folder as it is, and so is the rules
 // file a folder taken out of Passa carries (M3 R88): only set_access changes access.
+// The one exception is the site's top-level .well-known/ folder (RFC 8615), for
+// files such as security.txt; dot names inside it are still skipped.
 export function checkPath(path: string): PathResult {
   const shown = JSON.stringify(path.slice(0, MAX_PATH_LENGTH));
   if (path.length === 0 || path.length > MAX_PATH_LENGTH) return { ok: false, problem: `${shown}: paths must be 1–${MAX_PATH_LENGTH} characters` };
@@ -99,9 +101,14 @@ export function checkPath(path: string): PathResult {
   if (segments[0]?.toLowerCase() === '_passa') return { ok: false, problem: `${shown}: /_passa/ is reserved` };
   if (cardHash(path)) return { ok: true, skip: false };
   if (segments.some((s) => /^_card-/i.test(s))) return { ok: false, problem: `${shown}: names starting _card- are reserved for social cards` };
-  if (segments.some((s) => s.startsWith('.'))) return { ok: true, skip: true };
+  if (segments.some((s, i) => s.startsWith('.') && !isWellKnown(segments, i))) return { ok: true, skip: true };
   return { ok: true, skip: false };
 }
+
+// Whether segment i is the site's .well-known/ folder: the first segment, with
+// a file under it.
+export const WELL_KNOWN = '.well-known';
+const isWellKnown = (segments: string[], i: number) => i === 0 && segments[0] === WELL_KNOWN && segments.length > 1;
 
 export function kindOf(path: string): FileKind | undefined {
   const name = path.slice(path.lastIndexOf('/') + 1);

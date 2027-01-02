@@ -59,6 +59,28 @@ describe('without a rules file (R93)', () => {
   });
 });
 
+describe('the .well-known folder (RFC 8615)', () => {
+  it('publishes the site\'s own .well-known/ at its top, and no other dot names', () => {
+    const root = site({
+      'index.md': '---\ntitle: Home\naccess: public\n---\nHi.',
+      '.well-known/security.txt': 'Contact: mailto:security@example.com\n',
+      '.well-known/.DS_Store': 'x', '.env': 'SECRET=1', '.git/config': 'x', 'docs/.well-known/security.txt': 'x',
+      '_site.yml': 'access:\n  /: [public]\n',
+    });
+    const build = buildSite(root);
+    expect(build.files).toContain('.well-known/security.txt');
+    expect(build.files.filter((f) => f.split('/').some((s) => s.startsWith('.')))).toEqual(['.well-known/security.txt']);
+  });
+
+  it('keeps .well-known/ files out of a build when the rules don\'t make them public', () => {
+    const files = { 'index.md': '---\ntitle: Home\n---\nHi.', '.well-known/security.txt': 'Contact: mailto:security@example.com\n' };
+    expect(buildSite(site({ ...files, '_site.yml': 'access:\n  /: private\n' })).files).toEqual([]);
+    const opened = buildSite(site({ ...files, '_site.yml': 'access:\n  /: private\n  /.well-known/: [public]\n' }));
+    expect(opened.files).toEqual(['.well-known/security.txt']);
+    expect(opened.problems).toEqual([]);
+  });
+});
+
 describe('with a rules file', () => {
   const root = site({
     '_passa/access.yml': '- { path: /, access: [public] }\n- { path: /notes/, access: private }\n',

@@ -210,7 +210,8 @@ async function serveCommand(args: string[]) {
   // Rebuild when anything in the folder changes, a moment after the last change.
   let timer: NodeJS.Timeout | undefined;
   watch(folder, { recursive: true }, (_event, name) => {
-    if (name && name.split(sep).some((part) => part.startsWith('.') || part === 'node_modules')) return;
+    // Dot folders are never published, except the site's own .well-known/ at its top.
+    if (name && name.split(sep).some((part, i) => (part.startsWith('.') && !(i === 0 && part === '.well-known')) || part === 'node_modules')) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {

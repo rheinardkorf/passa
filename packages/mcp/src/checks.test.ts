@@ -50,6 +50,15 @@ describe('paths', () => {
     expect(checkPath('.git/config')).toEqual({ ok: true, skip: true });
     expect(checkPath('a/.DS_Store')).toEqual({ ok: true, skip: true });
   });
+
+  it('keeps the site\'s own .well-known/ folder, for files such as security.txt (RFC 8615, RFC 9116)', () => {
+    expect(checkPath('.well-known/security.txt')).toEqual({ ok: true, skip: false });
+    expect(checkPath('.well-known/a/b.json')).toEqual({ ok: true, skip: false });
+    // Only at the top, only with that name, and dot names inside it are still skipped.
+    for (const path of ['docs/.well-known/security.txt', '.well-known', '.Well-Known/security.txt', '.well-known/.DS_Store', '.well-known/a/.env']) {
+      expect(checkPath(path), path).toEqual({ ok: true, skip: true });
+    }
+  });
 });
 
 describe('manifest', () => {
